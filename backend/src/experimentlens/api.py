@@ -8,11 +8,14 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .compat import StrEnum
+from .config import load_runtime_config
 from .errors import ValidationError
 from .models import (
     AnalysisConfig,
@@ -31,6 +34,7 @@ from .reliability import (
     ReliabilityAuditContext,
     StoppingContext,
 )
+from .reports import ReportArtifact, ReportGenerationService, safe_report_filename
 from .service import analyze_experiment
 
 logger = logging.getLogger("experimentlens.api")
@@ -190,6 +194,7 @@ class AnalysisPayload(BaseModel):
     reliability_audit: "ReliabilityAuditPayload | None"
     audit_findings: list["AuditFindingPayload"]
     audit_reason_codes: list[str]
+    explanation: dict[str, Any]
 
 
 class AuditFindingPayload(BaseModel):
@@ -298,6 +303,113 @@ def _finite(value: Any, path: str = "analysis") -> None:
 
 
 app = FastAPI(title="ExperimentLens API", version=__version__)
+runtime_config = load_runtime_config()
+
+
+class RequestSizeLimitMiddleware:
+    """Reject oversized request bodies before JSON parsing or analysis."""
+
+    def __init__(self, app: Any, max_request_bytes: int) -> None:
+        self.app = app
+        self.max_request_bytes = max_request_bytes
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        content_length = headers.get(b"content-length")
+        if content_length:
+            try:
+                declared_length = int(content_length)
+                if declared_length < 0 or declared_length > self.max_request_bytes:
+                    await JSONResponse(
+                        status_code=413,
+                        content={
+                            "error": {
+                                "code": "request_too_large",
+                                "message": "Request body exceeds the configured size limit.",
+                            }
+                        },
+                    )(scope, receive, send)
+                    return
+            except ValueError:
+                pass
+
+        body = bytearray()
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                break
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > self.max_request_bytes:
+                await JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": {
+                            "code": "request_too_large",
+                            "message": "Request body exceeds the configured size limit.",
+                        }
+                    },
+                )(scope, receive, send)
+                return
+            body.extend(chunk)
+            more_body = bool(message.get("more_body", False))
+
+        replayed = False
+
+        async def replay_receive() -> dict[str, Any]:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
+
+
+app.add_middleware(RequestSizeLimitMiddleware, max_request_bytes=runtime_config.max_request_bytes)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(runtime_config.allowed_hosts))
+if runtime_config.allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(runtime_config.allowed_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Request-ID"],
+        max_age=600,
+    )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next: Any) -> JSONResponse:
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path in {"/docs", "/docs/oauth2-redirect"}:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "img-src 'self' data: https://fastapi.tiangolo.com; "
+            "font-src 'self' data: https://cdn.jsdelivr.net; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'"
+        )
+    elif request.url.path == "/api/v1/reports/html":
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'unsafe-inline'; "
+            "frame-ancestors 'none'; base-uri 'none'"
+        )
+    else:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return cast(JSONResponse, response)
 
 
 def _request_id(request: Request) -> str:
@@ -461,3 +573,36 @@ def create_analysis(request: AnalysisRequest, http_request: Request) -> Analysis
             },
         )
     return response
+
+
+def _generate_report(request: AnalysisRequest) -> ReportArtifact:
+    experiment = _domain_input(request)
+    service_result = analyze_experiment(experiment)
+    artifact = ReportGenerationService().generate(
+        experiment,
+        service_result.analysis,
+        service_result.reason_codes,
+    )
+    return artifact
+
+
+@app.post("/api/v1/reports/json")
+def create_json_report(request: AnalysisRequest) -> JSONResponse:
+    """Return the typed, canonical JSON report with a stable download filename."""
+    artifact = _generate_report(request)
+    filename = artifact.download_filename()
+    return JSONResponse(
+        content=artifact.to_dict(),
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/v1/reports/html")
+def create_html_report(request: AnalysisRequest) -> HTMLResponse:
+    """Return print-friendly semantic HTML; native PDF is intentionally unavailable."""
+    artifact = _generate_report(request)
+    filename = safe_report_filename(request.experiment_id, "html")
+    return HTMLResponse(
+        content=artifact.html,
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )

@@ -2,6 +2,7 @@
 
 from .decisions import verdict_for
 from .errors import ValidationError
+from .explanations import build_explanation
 from .intervals import newcombe_interval, wilson_interval
 from .metrics import absolute_lift, conversion_rate, relative_lift
 from .models import (
@@ -164,11 +165,13 @@ def analyze(experiment: BinaryExperimentInput) -> AnalysisResult:
         result.reliability = Reliability.BLOCKED
         result.verdict = Verdict.CANNOT_ANALYZE
         result.evidence_status = EvidenceStatus.UNAVAILABLE
+        result.explanation = build_explanation(result)
         return result
 
     result.reliability = result.reliability_audit.overall_reliability
     if result.p_value is None or result.absolute_lift is None or result.difference_interval is None:
         result.evidence_status = EvidenceStatus.UNAVAILABLE
+        result.explanation = build_explanation(result)
         return result
     result.analysis_status, result.evidence_status, result.verdict = verdict_for(
         result.p_value,
@@ -181,4 +184,5 @@ def analyze(experiment: BinaryExperimentInput) -> AnalysisResult:
     )
     if result.design_status == DesignStatus.UNAVAILABLE:
         result.evidence_status = EvidenceStatus.UNAVAILABLE
+    result.explanation = build_explanation(result)
     return result

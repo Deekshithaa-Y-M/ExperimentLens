@@ -135,4 +135,4 @@ def test_release_manifest_and_constraints_are_consistent() -> None:
     assert "scipy==" in constraints
     assert 'python-version: ["3.10", "3.11", "3.12"]' in ci
     assert "pip install pip-audit" in ci
-    assert "pip_audit --local" in ci
+    assert "pip_audit -r constraints.txt" in ci

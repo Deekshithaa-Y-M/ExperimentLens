@@ -159,6 +159,14 @@ header h1 {
     gap: calc(var(--spacing-unit) * 2);
 }
 
+.legacy-notice {
+    padding: calc(var(--spacing-unit) * 1.5);
+    background-color: #eff6ff;
+    color: #1e3a8a;
+    border-radius: calc(var(--spacing-unit) * 1);
+    font-size: 0.875rem;
+}
+
 .result-item {
     display: flex;
     justify-content: space-between;
@@ -200,6 +208,52 @@ header h1 {
 .verdict-badge.not-significant {
     background-color: var(--color-neutral);
     color: white;
+}
+
+.explanation-panel {
+    margin-top: calc(var(--spacing-unit) * 3);
+    padding-top: calc(var(--spacing-unit) * 3);
+    border-top: 1px solid var(--color-border);
+}
+
+.explanation-panel h2 {
+    font-size: 1.1rem;
+    margin-bottom: calc(var(--spacing-unit) * 2);
+}
+
+.explanation-facts {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 1.5);
+    margin-top: calc(var(--spacing-unit) * 2);
+}
+
+.explanation-facts div {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: calc(var(--spacing-unit) * 1.5);
+}
+
+.explanation-facts dt {
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.explanation-facts dd {
+    margin: 0;
+}
+
+.explanation-warnings {
+    margin-top: calc(var(--spacing-unit) * 2);
+    color: #92400e;
+}
+
+.explanation-warnings p {
+    margin-top: var(--spacing-unit);
+}
+
+.explanation-next-steps {
+    margin-top: calc(var(--spacing-unit) * 2);
+    font-weight: 500;
 }
 
 /* Screen reader only content */

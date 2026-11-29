@@ -17,7 +17,7 @@ This document provides a comprehensive checklist for verifying all aspects of th
 - ✅ Property 6: Confidence level is formatted correctly (0 decimal places)
 - ✅ Property 7: Z-score calculation is mathematically correct
 - ✅ Property 8: Z-score to confidence conversion is correct
-- ✅ Property 9: Verdict badge reflects confidence threshold (>95% = significant)
+- ✅ Property 9: Legacy badge reflects the unrounded local significance estimate
 - ✅ Property 10: Input changes clear previous results
 
 ### Unit Tests
@@ -87,7 +87,7 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ Control rate shows 0.0%
 - ✅ Variant rate shows 50.0%
 - ✅ Confidence shows 0%
-- ✅ Badge shows "Not Significant yet" (gray)
+- ✅ Badge shows "Legacy: not statistically significant" (gray)
 
 ### Zero Conversions in Both Groups
 **Test Steps:**
@@ -98,7 +98,7 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ Control rate shows 0.0%
 - ✅ Variant rate shows 0.0%
 - ✅ Confidence shows 0%
-- ✅ Badge shows "Not Significant yet" (gray)
+- ✅ Badge shows "Legacy: not statistically significant" (gray)
 
 ### Identical Conversion Rates
 **Test Steps:**
@@ -109,9 +109,9 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ Control rate shows 50.0%
 - ✅ Variant rate shows 50.0%
 - ✅ Confidence shows 0%
-- ✅ Badge shows "Not Significant yet" (gray)
+- ✅ Badge shows "Legacy: not statistically significant" (gray)
 
-### Significant Winner
+### Legacy statistically significant estimate
 **Test Steps:**
 1. Enter: Control (1000 visitors, 100 conversions), Variant (1000 visitors, 200 conversions)
 2. Click "Calculate Significance"
@@ -120,7 +120,7 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ Control rate shows 10.0%
 - ✅ Variant rate shows 20.0%
 - ✅ Confidence shows > 95%
-- ✅ Badge shows "Significant Winner!" (green)
+- ✅ Badge shows "Legacy: statistically significant" (green)
 
 ### Invalid Input - Conversions > Visitors
 **Test Steps:**
@@ -278,6 +278,26 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ Proper margins between sections
 - ✅ Balanced whitespace
 
+## 8. Phase 12 repository-wide quality gates
+
+- [ ] Baseline and final frontend Jest suites pass
+- [ ] Standalone frontend runner passes
+- [ ] Backend pytest suite passes
+- [ ] Backend property/integration/performance tests pass
+- [ ] Frontend E2E jsdom flow passes
+- [ ] Frontend accessibility automation passes
+- [ ] Ruff passes
+- [ ] mypy passes
+- [ ] Backend wheel and sdist build passes
+- [ ] Frontend lint/typecheck/static build pass
+- [ ] Clean import passes
+- [ ] npm audit passes
+- [x] pip-audit passes for the pinned backend dependency set
+- [ ] CI workflow is valid
+- [ ] Manual contrast/screen-reader/browser pass recorded
+
+See [PHASE-12-FULL-QUALITY.md](PHASE-12-FULL-QUALITY.md) for command and evidence details.
+
 ### Layout
 - ✅ Centered container (max-width: 800px)
 - ✅ Two-column grid for input cards
@@ -313,8 +333,8 @@ Alternatively, open `test-runner.html` in a browser for basic property tests.
 - ✅ 4.3: Standard normal distribution CDF used
 
 ### Requirement 5: Visual Verdict
-- ✅ 5.1: Green badge "Significant Winner!" when confidence > 95%
-- ✅ 5.2: Gray badge "Not Significant yet" when confidence ≤ 95%
+- ✅ 5.1: Green badge "Legacy: statistically significant" for the local estimate
+- ✅ 5.2: Gray badge "Legacy: not statistically significant" for the local estimate
 
 ### Requirement 6: Professional Interface
 - ✅ 6.1: Inter font family used

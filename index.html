@@ -1,70 +1,370 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A/B Test Significance Calculator</title>
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Analyze A/B experiments with statistical estimates, reliability checks, and downloadable reports.">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>ExperimentLens — Experiment analysis</title>
+  <link rel="stylesheet" href="experimentlens.css">
+  <script src="experimentlens.js" defer></script>
 </head>
 <body>
-    <div class="container">
-        <header role="banner">
-            <h1>A/B Test Significance Calculator</h1>
-        </header>
+  <a class="skip-link" href="#main-content">Skip to analysis form</a>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="ExperimentLens home">
+      <span class="brand-mark" aria-hidden="true">E</span>
+      <span>Experiment<span class="brand-light">Lens</span></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#analysis-form">New analysis</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="legacy/index.html">Legacy calculator</a>
+    </nav>
+  </header>
 
-        <main role="main">
-            <section class="input-section" aria-label="Test data input">
-                <div class="input-card">
-                    <h2>Group A (Control)</h2>
-                    <div class="input-group">
-                        <label for="control-visitors">Visitors</label>
-                        <input type="number" id="control-visitors" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="control-visitors-desc">
-                        <span id="control-visitors-desc" class="sr-only">Enter the number of visitors for the control group</span>
-                    </div>
-                    <div class="input-group">
-                        <label for="control-conversions">Conversions</label>
-                        <input type="number" id="control-conversions" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="control-conversions-desc">
-                        <span id="control-conversions-desc" class="sr-only">Enter the number of conversions for the control group</span>
-                    </div>
+  <main id="main-content" class="page-shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Experiment analysis workspace</p>
+        <h1 id="page-title">Understand what your experiment can actually tell you.</h1>
+        <p class="hero-copy">Review effect estimates, uncertainty, data quality, and reliability together. ExperimentLens reports evidence and limitations; it does not turn a p-value into a business decision.</p>
+      </div>
+      <aside class="hero-note">
+        <span class="note-icon" aria-hidden="true">i</span>
+        <p><strong>Analysis requires the API.</strong> Run the backend locally or enter an approved API address below. This static dashboard does not calculate results on its own.</p>
+      </aside>
+    </section>
+
+    <section class="workspace-grid" aria-label="Experiment analysis">
+      <div class="form-column">
+        <form id="analysis-form" novalidate>
+          <section class="panel" aria-labelledby="experiment-heading">
+            <div class="panel-heading">
+              <span class="step-number">01</span>
+              <div>
+                <h2 id="experiment-heading">Experiment details</h2>
+                <p>Enter counts from the experiment plan and observed data.</p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field field-wide">
+                <label for="experiment-id">Experiment name or ID</label>
+                <input id="experiment-id" name="experiment_id" type="text" maxlength="160" required value="my-experiment" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="analysis-mode">Analysis mode</label>
+                <select id="analysis-mode" name="mode">
+                  <option value="confirmatory">Confirmatory (planned)</option>
+                  <option value="exploratory">Exploratory (hypothesis-generating)</option>
+                </select>
+                <small>Choose the mode that matches how this experiment was planned.</small>
+              </div>
+              <div class="field">
+                <label for="mde-value">Practical threshold (absolute lift)</label>
+                <div class="input-with-suffix">
+                  <input id="mde-value" name="mde_value" type="number" min="0.000001" max="1" step="any" value="0.02" required>
+                  <span>rate</span>
                 </div>
-
-                <div class="input-card">
-                    <h2>Group B (Variant)</h2>
-                    <div class="input-group">
-                        <label for="variant-visitors">Visitors</label>
-                        <input type="number" id="variant-visitors" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="variant-visitors-desc">
-                        <span id="variant-visitors-desc" class="sr-only">Enter the number of visitors for the variant group</span>
-                    </div>
-                    <div class="input-group">
-                        <label for="variant-conversions">Conversions</label>
-                        <input type="number" id="variant-conversions" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="variant-conversions-desc">
-                        <span id="variant-conversions-desc" class="sr-only">Enter the number of conversions for the variant group</span>
-                    </div>
+                <small>For example, 0.02 means a 2 percentage-point threshold.</small>
+              </div>
+              <div class="field">
+                <label for="alpha-value">Significance threshold (alpha)</label>
+                <input id="alpha-value" name="alpha" type="number" min="0.000001" max="0.999999" step="any" value="0.05" required>
+              </div>
+              <div class="field">
+                <label for="confidence-level">Confidence interval level</label>
+                <input id="confidence-level" name="confidence_level" type="number" min="0.000001" max="0.999999" step="any" value="0.95" required>
+              </div>
+              <div class="field">
+                <label for="target-power">Target power</label>
+                <input id="target-power" name="target_power" type="number" min="0.000001" max="0.999999" step="any" value="0.8" required>
+              </div>
+            </div>
+            <details class="plan-controls">
+              <summary>Advanced plan and reliability settings</summary>
+              <p>These details affect audit findings. Set them to match the experiment plan and how results were reviewed.</p>
+              <div class="field-grid">
+                <label class="check-field" for="pre-registered">
+                  <input id="pre-registered" type="checkbox" checked>
+                  The experiment was pre-registered
+                </label>
+                <label class="check-field" for="primary-metric-prespecified">
+                  <input id="primary-metric-prespecified" type="checkbox" checked>
+                  The primary metric was pre-specified
+                </label>
+                <label class="check-field" for="registered-before-outcome">
+                  <input id="registered-before-outcome" type="checkbox" checked>
+                  The plan was registered before inspecting outcomes
+                </label>
+                <label class="check-field" for="multiplicity-adjustment">
+                  <input id="multiplicity-adjustment" type="checkbox">
+                  A multiple-testing adjustment was applied
+                </label>
+                <div class="field">
+                  <label for="hypothesis-count">Hypotheses evaluated</label>
+                  <input id="hypothesis-count" type="number" min="1" step="1" value="1" required>
                 </div>
-            </section>
-
-            <button id="calculate-btn" class="calculate-button" aria-label="Calculate statistical significance">Calculate Significance</button>
-
-            <section id="results-section" class="results-section hidden" aria-live="polite" aria-label="Calculation results">
-                <div class="results-content">
-                    <div class="result-item">
-                        <span class="result-label">Control Conversion Rate:</span>
-                        <span id="control-rate" class="result-value" aria-label="Control conversion rate">-</span>
-                    </div>
-                    <div class="result-item">
-                        <span class="result-label">Variant Conversion Rate:</span>
-                        <span id="variant-rate" class="result-value" aria-label="Variant conversion rate">-</span>
-                    </div>
-                    <div class="result-item">
-                        <span class="result-label">Confidence Level:</span>
-                        <span id="confidence-level" class="result-value" aria-label="Confidence level">-</span>
-                    </div>
-                    <div id="verdict-badge" class="verdict-badge" role="status" aria-live="polite"></div>
+                <div class="field">
+                  <label for="primary-hypothesis-count">Primary hypotheses</label>
+                  <input id="primary-hypothesis-count" type="number" min="1" step="1" value="1" required>
                 </div>
-            </section>
-        </main>
-    </div>
+                <div class="field">
+                  <label for="interim-looks">Interim outcome reviews</label>
+                  <input id="interim-looks" type="number" min="0" step="1" value="0" required>
+                </div>
+                <div class="field">
+                  <label for="expected-treatment-share">Planned treatment allocation</label>
+                  <input id="expected-treatment-share" type="number" min="0.000001" max="0.999999" step="any" value="0.5" required>
+                  <small>0.5 means an even 50/50 split.</small>
+                </div>
+                <div class="field">
+                  <label for="cross-group-count">Users observed in both groups</label>
+                  <input id="cross-group-count" type="number" min="0" step="1" value="0" required>
+                </div>
+                <div class="field">
+                  <label for="metric-direction">Better metric direction</label>
+                  <select id="metric-direction">
+                    <option value="higher">Higher is better</option>
+                    <option value="lower">Lower is better</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mde-direction">Pre-registered MDE direction</label>
+                  <select id="mde-direction">
+                    <option value="either">Either direction</option>
+                    <option value="higher">Higher only</option>
+                    <option value="lower">Lower only</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="stopping-rule">Registered stopping rule</label>
+                  <select id="stopping-rule">
+                    <option value="fixed">Fixed end condition</option>
+                    <option value="not_fixed">Not fixed / other</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adjustment-method">Adjustment method (if applied)</label>
+                  <input id="adjustment-method" type="text" maxlength="80" placeholder="For example, Holm">
+                </div>
+                <label class="check-field" for="analysis-before-end">
+                  <input id="analysis-before-end" type="checkbox">
+                  Results were analyzed before the planned end condition
+                </label>
+                <label class="check-field" for="optional-stopping">
+                  <input id="optional-stopping" type="checkbox">
+                  Optional stopping was used
+                </label>
+              </div>
+            </details>
+          </section>
 
-    <script src="calculator.js"></script>
+          <section class="panel" aria-labelledby="arms-heading">
+            <div class="panel-heading">
+              <span class="step-number">02</span>
+              <div>
+                <h2 id="arms-heading">Group counts</h2>
+                <p>Use counts—not percentages—for each experiment arm.</p>
+              </div>
+            </div>
+            <div class="arm-grid">
+              <fieldset class="arm-card">
+                <legend><span class="arm-dot control-dot"></span> Control</legend>
+                <div class="field">
+                  <label for="control-assignment">Assigned users</label>
+                  <input id="control-assignment" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="control-records">Records received</label>
+                  <input id="control-records" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="control-eligible">Eligible users</label>
+                  <input id="control-eligible" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="control-success">Conversions</label>
+                  <input id="control-success" type="number" min="0" step="1" required value="100" inputmode="numeric">
+                </div>
+                <details class="optional-counts">
+                  <summary>Optional data-quality counts</summary>
+                  <div class="field">
+                    <label for="control-excluded">Excluded records</label>
+                    <input id="control-excluded" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="control-missing">Missing outcomes</label>
+                    <input id="control-missing" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="control-invalid">Invalid records</label>
+                    <input id="control-invalid" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="control-duplicates">Duplicate users</label>
+                    <input id="control-duplicates" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                </details>
+              </fieldset>
+
+              <fieldset class="arm-card">
+                <legend><span class="arm-dot treatment-dot"></span> Treatment</legend>
+                <div class="field">
+                  <label for="treatment-assignment">Assigned users</label>
+                  <input id="treatment-assignment" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="treatment-records">Records received</label>
+                  <input id="treatment-records" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="treatment-eligible">Eligible users</label>
+                  <input id="treatment-eligible" type="number" min="0" step="1" required value="1000" inputmode="numeric">
+                </div>
+                <div class="field">
+                  <label for="treatment-success">Conversions</label>
+                  <input id="treatment-success" type="number" min="0" step="1" required value="150" inputmode="numeric">
+                </div>
+                <details class="optional-counts">
+                  <summary>Optional data-quality counts</summary>
+                  <div class="field">
+                    <label for="treatment-excluded">Excluded records</label>
+                    <input id="treatment-excluded" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="treatment-missing">Missing outcomes</label>
+                    <input id="treatment-missing" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="treatment-invalid">Invalid records</label>
+                    <input id="treatment-invalid" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                  <div class="field">
+                    <label for="treatment-duplicates">Duplicate users</label>
+                    <input id="treatment-duplicates" type="number" min="0" step="1" value="0" inputmode="numeric">
+                  </div>
+                </details>
+              </fieldset>
+            </div>
+            <p class="form-hint">The example values are synthetic and are only here to demonstrate the interface. They are not business evidence.</p>
+          </section>
+
+          <section class="panel api-panel" aria-labelledby="api-heading">
+            <div class="panel-heading">
+              <span class="step-number">03</span>
+              <div>
+                <h2 id="api-heading">Analysis API</h2>
+                <p>Requests go to this service; the dashboard does not store them.</p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="api-base">API base address</label>
+              <input id="api-base" name="api_base" type="url" required spellcheck="false" autocomplete="url" aria-describedby="api-help">
+              <small id="api-help">Local preview defaults to http://127.0.0.1:8000. Public use requires a separately deployed HTTPS API that allows this page’s origin.</small>
+            </div>
+          </section>
+
+          <div class="form-actions">
+            <button id="analyze-button" class="primary-button" type="submit">
+              <span>Run ExperimentLens analysis</span><span aria-hidden="true">→</span>
+            </button>
+            <p>Analysis is performed by the configured ExperimentLens API.</p>
+          </div>
+          <p id="form-error" class="message error-message" role="alert" hidden></p>
+        </form>
+      </div>
+
+      <aside class="results-column" aria-label="Analysis results">
+        <section id="empty-state" class="panel empty-state">
+          <div class="empty-illustration" aria-hidden="true"><span>↗</span><span>±</span><span>✓</span></div>
+          <h2>Your results will appear here</h2>
+          <p>Enter the experiment counts, then run an analysis to see estimates, uncertainty, reliability findings, and next steps.</p>
+          <ul class="feature-list">
+            <li><span aria-hidden="true">✓</span> Statistical estimates and intervals</li>
+            <li><span aria-hidden="true">✓</span> Data-quality and reliability review</li>
+            <li><span aria-hidden="true">✓</span> JSON and print-ready HTML reports</li>
+          </ul>
+        </section>
+
+        <section id="results-section" class="results-stack" aria-live="polite" aria-busy="false" hidden>
+          <div id="analysis-status" class="status-banner" role="status">
+            <div><p class="eyebrow">Analysis state</p><h2 id="status-title"></h2><p id="status-detail"></p></div>
+            <span id="status-pill" class="status-pill"></span>
+          </div>
+
+          <section class="panel" aria-labelledby="estimates-heading">
+            <div class="section-title-row">
+              <div><p class="eyebrow">Observed results</p><h2 id="estimates-heading">Effect estimates</h2></div>
+              <span id="reliability-label" class="reliability-chip"></span>
+            </div>
+            <div class="metric-grid">
+              <article class="metric-card"><span>Control rate</span><strong id="control-rate">—</strong><small id="control-counts"></small><small id="control-interval"></small></article>
+              <article class="metric-card"><span>Treatment rate</span><strong id="treatment-rate">—</strong><small id="treatment-counts"></small><small id="treatment-interval"></small></article>
+              <article class="metric-card metric-highlight"><span>Absolute lift</span><strong id="absolute-lift">—</strong><small id="lift-interval"></small></article>
+              <article class="metric-card"><span>Relative lift</span><strong id="relative-lift">—</strong><small>Treatment compared with control</small></article>
+            </div>
+            <dl class="stat-list">
+              <div><dt>p-value</dt><dd id="p-value">—</dd></div>
+              <div><dt>Practical threshold (MDE)</dt><dd id="mde-value-result">—</dd></div>
+              <div><dt>Significance threshold (α)</dt><dd id="alpha-result">—</dd></div>
+              <div><dt>Selected method</dt><dd id="selected-method">—</dd></div>
+              <div><dt>Better metric direction</dt><dd id="metric-direction-result">—</dd></div>
+              <div><dt>Registered MDE direction</dt><dd id="mde-direction-result">—</dd></div>
+              <div><dt>Planned power</dt><dd id="planned-power">—</dd></div>
+              <div><dt>Planned users per arm</dt><dd id="planned-sample">—</dd></div>
+            </dl>
+            <p class="interpretation-note">A p-value is not the probability that a hypothesis is true. Statistical significance and practical importance are different questions.</p>
+          </section>
+
+          <section class="panel" aria-labelledby="reliability-heading">
+            <div class="section-title-row"><div><p class="eyebrow">Trust and limitations</p><h2 id="reliability-heading">Reliability review</h2></div></div>
+            <p id="reliability-summary" class="section-intro"></p>
+            <ul id="finding-list" class="finding-list"></ul>
+          </section>
+
+          <section class="panel explanation-panel" aria-labelledby="explanation-heading">
+            <p class="eyebrow">Plain-language interpretation</p>
+            <h2 id="explanation-heading">Why this conclusion?</h2>
+            <p id="explanation-summary" class="explanation-lead"></p>
+            <dl class="explanation-details">
+              <div><dt>Estimated difference</dt><dd id="explanation-difference"></dd></div>
+              <div><dt>Uncertainty</dt><dd id="explanation-uncertainty"></dd></div>
+              <div><dt>Statistical significance</dt><dd id="explanation-significance"></dd></div>
+              <div><dt>Practical meaning</dt><dd id="explanation-practical"></dd></div>
+            </dl>
+            <div><h3>Suggested next steps</h3><ul id="next-steps" class="next-steps"></ul></div>
+          </section>
+
+          <section class="panel report-panel" aria-labelledby="reports-heading">
+            <div class="panel-heading">
+              <span class="report-icon" aria-hidden="true">↓</span>
+              <div><h2 id="reports-heading">Analysis reports</h2><p>Download the same analysis as machine-readable JSON or print-friendly HTML.</p></div>
+            </div>
+            <div class="report-actions">
+              <button id="download-json" class="secondary-button" type="button">Download JSON</button>
+              <button id="download-html" class="secondary-button" type="button">Download HTML</button>
+            </div>
+            <p id="report-status" class="message" role="status" hidden></p>
+          </section>
+        </section>
+      </aside>
+    </section>
+
+    <section id="how-it-works" class="how-section" aria-labelledby="how-heading">
+      <p class="eyebrow">A careful read of the evidence</p>
+      <h2 id="how-heading">What ExperimentLens does—and doesn’t do</h2>
+      <div class="how-grid">
+        <article><span>01</span><h3>Checks the experiment data</h3><p>Reviews the counts and reliability signals before interpreting the observed effect.</p></article>
+        <article><span>02</span><h3>Reports estimates with uncertainty</h3><p>Shows effect estimates, confidence intervals, p-values, and practical thresholds separately.</p></article>
+        <article><span>03</span><h3>Keeps limitations visible</h3><p>A blocked or exploratory result is not presented as a confirmatory win. Statistical evidence alone does not establish causality.</p></article>
+      </div>
+      <p class="privacy-note">Requests are processed in memory by the API. Do not send sensitive identifiers or confidential datasets. No CSV upload is available in this interface.</p>
+    </section>
+    <footer class="site-footer">
+      <a href="legacy/index.html">Open the legacy standalone calculator</a>
+      <span>ExperimentLens · Local-first analysis interface</span>
+    </footer>
+  </main>
 </body>
 </html>

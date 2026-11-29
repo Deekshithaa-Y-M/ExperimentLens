@@ -70,21 +70,21 @@ Each test explicitly references the correctness property it validates.
 
 ### Tests Implemented
 
-#### Property 9: Verdict badge reflects confidence threshold
+#### Legacy local verdict badge uses p-value
 **Validates: Requirements 5.1, 5.2**
 
-- Tests that verdict badge correctly displays based on confidence threshold
-- Runs 100 iterations with randomly generated confidence values (0-100%)
-- Verifies correct badge for confidence > 95%: className='significant', text='Significant Winner!'
-- Verifies correct badge for confidence ≤ 95%: className='not-significant', text='Not Significant yet'
+- Tests that the legacy badge displays based on the unrounded local p-value
+- Runs 100 iterations with randomly generated p-values
+- Verifies p < 0.05: className='significant', text='Legacy: statistically significant'
+- Verifies p ≥ 0.05: className='not-significant', text='Legacy: not statistically significant'
+- Verifies the backend API is identified as authoritative
 
 ### Edge Cases Covered
 
-1. **Exactly 95% confidence**: Verifies "Not Significant yet" is shown (threshold is exclusive)
-2. **96% confidence**: Verifies "Significant Winner!" is shown (just above threshold)
-3. **0% confidence**: Verifies "Not Significant yet" is shown
-4. **100% confidence**: Verifies "Significant Winner!" is shown
-5. **Threshold boundary behavior**: Verifies all values ≤ 95 show not significant, all values > 95 show significant
+1. **p = 0.05**: Verifies the local result is not significant
+2. **p < 0.05**: Verifies the local result is statistically significant
+3. **p = 1**: Verifies the local result is not significant
+4. **Boundary behavior**: Verifies the p-value threshold is exclusive
 
 ### Test Annotations
 

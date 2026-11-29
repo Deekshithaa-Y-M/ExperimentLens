@@ -1,0 +1,20 @@
+flowchart LR
+    Legacy["Legacy browser frontend<br/>index.html + calculator.js"] -->|"Educational calculations only"| Browser["Browser output"]
+
+    Client["API or report client"] -->|Strict JSON| Middleware["FastAPI ASGI middleware<br/>host/CORS/request-size/security"]
+    Middleware --> API["Analysis and report routes"]
+    API --> Validation["Strict Pydantic request models"]
+    Validation --> Core["Typed statistical core"]
+    Core --> Gates["Validation, SRM, quality and reliability gates"]
+    Core --> Stats["Z-test / Fisher exact / Wilson / Newcombe / power"]
+    Gates --> Decision["Analysis status and verdict"]
+    Stats --> Decision
+    Decision --> Envelope["Stable JSON reason codes and explanations"]
+    Decision --> Reports["In-memory JSON / HTML reports"]
+
+    CSV["CSV text / path / stream"] --> Ingestion["UTF-8 bounded CSV ingestion"]
+    Ingestion --> Summary["Normalized records and arm counts"]
+    Summary --> Core
+
+    Envelope --> Client
+    Reports --> Client

@@ -7,7 +7,7 @@ import pytest
 from experimentlens import BinaryExperimentInput, analyze
 from experimentlens.dataset_models import DatasetConfig, DatasetSchema, IssueSeverity
 from experimentlens.ingestion import ingest_csv
-from experimentlens.ingestion_errors import SchemaError
+from experimentlens.ingestion_errors import SchemaError, UnreadableInputError
 
 WINDOW = DatasetConfig(
     datetime(2026, 1, 1, tzinfo=timezone.utc),
@@ -163,3 +163,47 @@ def test_time_window_and_preview_are_deterministic():
     assert result.preview(1) == result.preview(1)
     with pytest.raises(ValueError):
         result.preview(-1)
+
+
+def test_csv_size_boundaries_are_checked_before_ingestion():
+    text = (
+        "user_id,group,converted,timestamp\n"
+        "u1,control,1,2026-01-01T00:00:00Z\n"
+    )
+    exact = ingest_csv(text, WINDOW, max_bytes=len(text.encode("utf-8")))
+    assert exact.summary.total_raw_rows == 1
+    with pytest.raises(Exception) as exc:
+        ingest_csv(text, WINDOW, max_bytes=len(text.encode("utf-8")) - 1)
+    assert "exceeds" in str(exc.value)
+
+
+class NonSeekableTextStream:
+    def __init__(self, text):
+        self._stream = StringIO(text)
+
+    def read(self, size=-1):
+        return self._stream.read(size)
+
+
+def test_nonseekable_csv_stream_utf8_boundaries():
+    text = (
+        "user_id,group,converted,timestamp\n"
+        "u1,control,1,2026-01-01T00:00:00Z\n"
+    )
+    exact = ingest_csv(NonSeekableTextStream(text), WINDOW, max_bytes=len(text.encode("utf-8")))
+    assert exact.summary.total_raw_rows == 1
+    with pytest.raises(UnreadableInputError, match="exceeds"):
+        ingest_csv(
+            NonSeekableTextStream(text),
+            WINDOW,
+            max_bytes=len(text.encode("utf-8")) - 1,
+        )
+
+
+def test_nonseekable_csv_stream_measures_utf8_bytes():
+    text = (
+        "user_id,group,converted,timestamp\n"
+        "caf\u00e9,control,1,2026-01-01T00:00:00Z\n"
+    )
+    with pytest.raises(UnreadableInputError, match="exceeds"):
+        ingest_csv(NonSeekableTextStream(text), WINDOW, max_bytes=len(text.encode("utf-8")) - 1)

@@ -3,13 +3,15 @@
 This package implements the Version 1 two-arm binary experiment contract in
 `docs/statistical-specification.md`. It contains typed models, validation and
 SRM gates, Wilson/Newcombe intervals, z-test/Fisher method selection, power
-planning, and deterministic analysis decisions. It does not expose an API or
-modify the legacy JavaScript calculator.
+planning, deterministic analysis decisions, and the FastAPI analysis/report
+routes. The repository-root static dashboard is the primary user interface and
+calls this API. The original JavaScript calculator is retained separately at
+`legacy/index.html` and is not the authoritative analysis surface.
 
 The Phase 5 API boundary is implemented in `experimentlens.api`:
 
 ```powershell
-python -m pip install -e ".\backend[test,lint,api]"
+python -m pip install --constraint .\backend\constraints.txt -e ".\backend[test,lint,api]"
 $env:PYTHONPATH = "backend\src"
 python -m uvicorn experimentlens.api:app --reload
 ```
@@ -45,11 +47,30 @@ by a release process when an artifact is built from a commit.
 
 CI tests Python 3.10, 3.11, and 3.12 using the constraints file, runs the
 complete test/lint/type/build checks, verifies importability, and installs
-`pip-audit` before running `python -m pip_audit --local` on Python 3.12.
+`pip-audit` before auditing `constraints.txt` on Python 3.12.
 Audit findings must be triaged
 before release: upgrade the constrained package, document a narrowly scoped
 exception with owner and expiry, or stop the release. The repository has no
 deployment target, so package validation is not a rollback rehearsal.
+
+## Deployment limits
+
+The production image installs `experimentlens[api]` and pins dependencies from
+`constraints.txt`. JSON POST/PUT/PATCH bodies are limited to
+`EXPERIMENTLENS_MAX_REQUEST_BYTES` (1 MiB default). The ASGI boundary checks
+`Content-Length` early and also counts bytes received from the ASGI body stream,
+so exact-limit bodies succeed and chunked or headerless bodies above the limit
+receive the stable HTTP 413 `request_too_large` envelope before analysis.
+
+CSV ingestion defaults to `EXPERIMENTLENS_MAX_CSV_BYTES` (10 MiB). The limit is
+measured in UTF-8 bytes for strings, paths, and seekable or non-seekable text
+streams. Oversized streams are rejected while reading rather than accumulated
+unbounded. No HTTP CSV upload route is implemented.
+
+CORS entries are parsed as origins. HTTPS origins are allowed. HTTP is allowed
+only for the exact `localhost` hostname or loopback IP addresses, including
+loopback IPv4/IPv6 forms. Credentials, paths, query strings, fragments, and
+non-HTTP(S) schemes are rejected.
 
 ## Raw CSV ingestion
 
@@ -98,6 +119,60 @@ python -m pytest backend\tests\test_ingestion.py backend\tests\test_dataset_vali
 The current implementation is CSV-only, keeps normalized records in memory, and
 does not persist uploads or implement a file-upload HTTP endpoint.
 
+## Report generation
+
+`experimentlens.reports.ReportGenerationService` generates a report only from
+an existing `BinaryExperimentInput` and `AnalysisResult`; it does not recompute
+the statistical analysis or derive decisions from display values. The service
+returns typed JSON data and a semantic print-friendly HTML artifact. Native PDF
+is not implemented; HTML includes print CSS and can be printed by a local
+browser. This is a print fallback, not native PDF export.
+
+The JSON export uses report format `1.0`, application/package version
+`0.1.0`, the analysis specification/method version, ISO 8601 UTC timestamps,
+and a SHA-256 dataset hash. Analysis and report timestamps use the existing
+system semantics: if no separate analysis timestamp is supplied, both fields
+carry the same UTC report generation timestamp.
+
+The hash input contains the stable experiment identifier, arm assignment,
+received, eligible, success, exclusion, missing, invalid, duplicate, valid,
+and cross-group counts, plus the relevant configuration. It excludes report
+timestamps, report version, and presentation formatting. Canonicalization is
+UTF-8 JSON with sorted object keys, decimal integers, lowercase enum names,
+and platform-independent float strings produced with `.17g`; zero floats are
+canonicalized as `"0"`. Use `dataset_hash(experiment)` and
+`verify_dataset_hash(experiment, expected_hash)` to verify a report.
+
+The public report routes accept the existing strict `AnalysisRequest` body:
+
+- `POST /api/v1/reports/json` returns `application/json` with an attachment
+  filename such as `experimentlens-report-api-example.json`.
+- `POST /api/v1/reports/html` returns print-friendly `text/html` with an HTML
+  download filename.
+- Invalid inputs use the existing HTTP 422 `invalid_analysis_request`
+  contract; unexpected internal errors use the existing redacted HTTP 500
+  contract.
+
+Machine-readable fields preserve existing full precision. HTML display values
+use six significant digits only; rounding never affects stored values,
+conclusions, or JSON decisions. Undefined values are JSON `null`.
+Non-finite report values are rejected before serialization.
+
+The HTML report contains experiment overview, dataset summary, experiment
+configuration, data-quality audit, methodology, metrics, confidence intervals,
+p-values, power, reliability warnings, decision, limitations, and
+reproducibility metadata. Data-quality blocks appear before favorable statistical
+interpretation and preserve the existing blocked verdict.
+
+Run report tests with:
+
+```powershell
+$env:PYTHONPATH = "backend\src"
+python -m pytest backend\tests\test_reports.py backend\tests\test_api.py -q
+python -m ruff check backend\src backend\tests
+python -m mypy backend\src
+```
+
 Example valid request:
 
 ```json
@@ -123,6 +198,27 @@ The response contains `analysis.analysis_status`, `analysis.verdict`,
 `analysis.warnings`, full-precision rates/effects/intervals/p-values, and
 `reason_codes`, for example `["confirmatory_interpretation",
 "statistically_significant", "method_two_proportion_z"]`.
+
+Every successful analysis also contains `analysis.explanation`. It is a
+plain-English, UI-ready contract with separate fields for what happened,
+the estimated difference, uncertainty, statistical significance, practical
+significance, warning explanations, next steps, a "why this conclusion?"
+summary, and a terminology glossary. The wording intentionally says what the
+data support rather than claiming that treatment caused the observed result.
+P-values are described as incompatibility with the tested no-difference model,
+not as probabilities that hypotheses are true; confidence intervals describe
+estimate precision, not the probability that one realized interval contains a
+parameter.
+
+The explanation warning list combines the quality warnings and reliability-audit
+findings without duplicate reason codes. Each entry includes its code, category,
+severity, blocking status, meaning, evidence, and remediation. Blocked results
+name the actual blocking findings and do not issue a confirmatory conclusion.
+Exploratory results are explicitly hypothesis-generating; underpowered results
+recommend collecting the planned sample and do not treat non-significance as
+evidence of no effect. Statistical significance is separate from practical
+significance, and neither establishes causality beyond the design and its
+assumptions.
 
 A blocked result still returns a structured analysis response:
 
@@ -151,6 +247,31 @@ An invalid request returns HTTP 422 without running analysis:
 ```
 
 ### Operational behavior
+
+Runtime configuration is validated at process startup:
+
+- `EXPERIMENTLENS_MAX_REQUEST_BYTES` (default `1048576`, range `1024`-`16777216`)
+  limits POST/PUT/PATCH JSON bodies at the ASGI boundary.
+- `EXPERIMENTLENS_MAX_CSV_BYTES` (default `10485760`, range `1024`-`104857600`)
+  limits `experimentlens.ingestion.ingest_csv` supported string, stream, and path inputs.
+- `EXPERIMENTLENS_ALLOWED_HOSTS` defaults to `localhost,127.0.0.1,testserver`;
+  production deployments must replace it with approved hostnames.
+- `EXPERIMENTLENS_CORS_ALLOWED_ORIGINS` is empty by default. When set, entries
+  must be HTTPS origins or loopback HTTP origins.
+
+Malformed values fail startup with an actionable, non-sensitive configuration
+error. Oversized request bodies return HTTP 413
+`{"error":{"code":"request_too_large","message":"Request body exceeds the configured size limit."}}`.
+Unexpected errors remain redacted HTTP 500 responses. The API adds
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, a restrictive Content-Security-Policy, and
+`Cache-Control: no-store`. The interactive API docs receive a route-specific
+policy allowing their required jsDelivr assets and the FastAPI favicon;
+print-friendly HTML reports receive a style-only exception for their inline
+print stylesheet. Other API responses retain `default-src 'none'`.
+
+The HTTP API has no file-upload route. Raw CSV ingestion is in-process and
+memory-only; no CSV, request payload, or experiment identifier is persisted.
 
 The API emits structured boundary logs through the `experimentlens.api` logger.
 Events include `request_started`, `request_completed`, validation failures,
@@ -203,11 +324,16 @@ the candidate total; both are included in planning metadata.
 From the repository root:
 
 ```powershell
-python -m pip install -e ".\backend[test,lint]"
+python -m pip install --constraint .\backend\constraints.txt -e ".\backend[test,lint,api]" build
 $env:PYTHONPATH = "backend\src"
 python -m pytest backend\tests -q
-ruff check backend\src backend\tests
+python -m pytest backend\tests --cov=experimentlens --cov-report=term-missing -q
+python -m ruff check backend\src backend\tests
 python -m mypy backend\src
+Set-Location backend
+python -m build --wheel --sdist
+Set-Location ..
+python -c "import experimentlens; assert experimentlens.__version__ == '0.1.0'"
 ```
 
 The release boundary and CI quality gates are documented in

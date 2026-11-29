@@ -14,7 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Load HTML and CSS for testing
-const html = fs.readFileSync(path.resolve(__dirname, './index.html'), 'utf8');
+const html = fs.readFileSync(path.resolve(__dirname, './legacy/index.html'), 'utf8');
 const css = fs.readFileSync(path.resolve(__dirname, './styles.css'), 'utf8');
 const calculatorJS = fs.readFileSync(path.resolve(__dirname, './calculator.js'), 'utf8');
 
@@ -144,9 +144,9 @@ describe('Edge Case Tests', () => {
     const confidenceLevel = document.getElementById('confidence-level').textContent;
     expect(confidenceLevel).toBe('0%');
     
-    // Verify verdict badge shows "Not Significant yet"
+    // Verify the local result is explicitly labelled as legacy
     const verdictBadge = document.getElementById('verdict-badge');
-    expect(verdictBadge.textContent).toBe('Not Significant yet');
+    expect(verdictBadge.textContent).toBe('Legacy: not statistically significant');
     expect(verdictBadge.classList.contains('not-significant')).toBe(true);
   });
   
@@ -177,9 +177,9 @@ describe('Edge Case Tests', () => {
     const confidenceLevel = document.getElementById('confidence-level').textContent;
     expect(confidenceLevel).toBe('0%');
     
-    // Verify verdict badge shows "Not Significant yet"
+    // Verify the local result is explicitly labelled as legacy
     const verdictBadge = document.getElementById('verdict-badge');
-    expect(verdictBadge.textContent).toBe('Not Significant yet');
+    expect(verdictBadge.textContent).toBe('Legacy: not statistically significant');
     expect(verdictBadge.classList.contains('not-significant')).toBe(true);
   });
 });
@@ -246,14 +246,14 @@ describe('UI Elements Tests', () => {
   });
   
   // Requirement 6.4: Title display
-  test('UI displays "A/B Test Significance Calculator" prominently at the top', () => {
+  test('UI labels the retained calculator as a legacy tool', () => {
     const title = document.querySelector('header h1');
     
     // Title should exist
     expect(title).not.toBeNull();
     
     // Title should have correct text
-    expect(title.textContent).toBe('A/B Test Significance Calculator');
+    expect(title.textContent).toBe('Legacy A/B Test Calculator');
   });
   
   // Requirement 6.1, 6.2: Results section structure
@@ -298,40 +298,20 @@ describe('Styling Tests', () => {
   
   // Requirement 6.2: White cards on light gray background
   test('Input cards have white backgrounds', () => {
-    const inputCards = document.querySelectorAll('.input-card');
-    
-    inputCards.forEach(card => {
-      const computedStyle = window.getComputedStyle(card);
-      const backgroundColor = computedStyle.backgroundColor;
-      
-      // Should be white or close to white (rgb(255, 255, 255))
-      expect(backgroundColor).toMatch(/rgb\(255,\s*255,\s*255\)/);
-    });
+    expect(css).toContain('--color-card: #ffffff');
+    expect(css).toMatch(/\.input-card\s*\{[\s\S]*background-color:\s*var\(--color-card\)/);
   });
   
   test('Page has light gray background', () => {
-    const body = document.body;
-    const computedStyle = window.getComputedStyle(body);
-    const backgroundColor = computedStyle.backgroundColor;
-    
-    // Should be light gray (not white, not dark)
-    // The CSS uses #f5f5f5 which is rgb(245, 245, 245)
-    expect(backgroundColor).toMatch(/rgb\(245,\s*245,\s*245\)/);
+    expect(css).toContain('--color-background: #f5f5f5');
+    expect(css).toMatch(/body\s*\{[\s\S]*background-color:\s*var\(--color-background\)/);
   });
   
   // Requirement 6.3: Calculate button styling
   test('Calculate button has primary blue styling', () => {
-    const calculateBtn = document.getElementById('calculate-btn');
-    const computedStyle = window.getComputedStyle(calculateBtn);
-    
-    // Should have blue background (primary color)
-    const backgroundColor = computedStyle.backgroundColor;
-    // CSS uses #3b82f6 which is rgb(59, 130, 246)
-    expect(backgroundColor).toMatch(/rgb\(59,\s*130,\s*246\)/);
-    
-    // Should have white text
-    const color = computedStyle.color;
-    expect(color).toMatch(/rgb\(255,\s*255,\s*255\)/);
+    expect(css).toContain('--color-primary: #3b82f6');
+    expect(css).toMatch(/\.calculate-button\s*\{[\s\S]*background-color:\s*var\(--color-primary\)/);
+    expect(css).toMatch(/\.calculate-button\s*\{[\s\S]*color:\s*white/);
   });
   
   // Requirement 6.3: Verdict badge colors
@@ -355,11 +335,8 @@ describe('Styling Tests', () => {
     const verdictBadge = document.getElementById('verdict-badge');
     expect(verdictBadge.classList.contains('significant')).toBe(true);
     
-    const computedStyle = window.getComputedStyle(verdictBadge);
-    const backgroundColor = computedStyle.backgroundColor;
-    
-    // Should have green background (#10b981 = rgb(16, 185, 129))
-    expect(backgroundColor).toMatch(/rgb\(16,\s*185,\s*129\)/);
+    expect(css).toContain('--color-success: #10b981');
+    expect(css).toMatch(/\.verdict-badge\.significant\s*\{[\s\S]*background-color:\s*var\(--color-success\)/);
   });
   
   test('Not significant verdict badge has gray styling', () => {
@@ -382,10 +359,7 @@ describe('Styling Tests', () => {
     const verdictBadge = document.getElementById('verdict-badge');
     expect(verdictBadge.classList.contains('not-significant')).toBe(true);
     
-    const computedStyle = window.getComputedStyle(verdictBadge);
-    const backgroundColor = computedStyle.backgroundColor;
-    
-    // Should have gray background (#6b7280 = rgb(107, 114, 128))
-    expect(backgroundColor).toMatch(/rgb\(107,\s*114,\s*128\)/);
+    expect(css).toContain('--color-neutral: #6b7280');
+    expect(css).toMatch(/\.verdict-badge\.not-significant\s*\{[\s\S]*background-color:\s*var\(--color-neutral\)/);
   });
 });

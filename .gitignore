@@ -1,5 +1,6 @@
 __pycache__/
 *.py[cod]
+node_modules/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
@@ -7,3 +8,6 @@ __pycache__/
 dist/
 build/
 .hypothesis/
+.env
+.env.*
+!.env.example

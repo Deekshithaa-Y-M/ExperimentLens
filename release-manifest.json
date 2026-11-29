@@ -17,7 +17,7 @@
     "lint": "python -m ruff check backend/src backend/tests",
     "type_check": "python -m mypy backend/src",
     "build": "python -m build --wheel --sdist",
-    "dependency_audit": "python -m pip install pip-audit && python -m pip_audit --local"
+    "dependency_audit": "python -m pip install pip-audit && python -m pip_audit -r constraints.txt --no-deps --disable-pip"
   },
   "source_revision": null
 }

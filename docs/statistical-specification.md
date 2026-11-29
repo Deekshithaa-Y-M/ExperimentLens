@@ -256,6 +256,32 @@ The implementation must execute and record these steps in order:
 
 A blocking data-quality failure always takes precedence over statistical significance.
 
+## 4.1 Explanation contract
+
+Every completed analysis exposes a deterministic JSON-serializable `explanation`
+with `what_happened`, `difference`, `uncertainty`, `statistical_significance`,
+`practical_significance`, `warnings`, `next_steps`, `why_this_conclusion`, and
+`glossary`. The explanation is descriptive and does not claim that treatment
+caused an observed difference.
+
+`warnings` merges validation warnings with reliability-audit findings by stable
+reason code. Each entry includes `code`, `category`, `severity`, `blocking`,
+`what_it_means`, `evidence`, and `what_to_do`. A blocked analysis names the
+actual blocking finding and remediation, and issues no confirmatory conclusion.
+Exploratory results are hypothesis-generating, while underpowered results require
+the planned sample size before a decision; non-significance is never described as
+proof of equality.
+
+A p-value describes how unusual results at least this extreme would be if the
+tested no-difference model were true. It is not the probability that a hypothesis
+is true. A confidence interval communicates estimate precision under the selected
+method and repeated-sampling assumptions; it is not the probability that the
+parameter lies inside the one realized interval. Statistical significance and
+practical significance are separate: practical significance compares the effect
+and interval with the pre-specified MDE. The standalone HTML frontend remains a
+legacy offline consumer; the backend API is the authoritative interpretation
+surface.
+
 ## 5. Statistical methods
 
 ### Expected-cell rule and method selection

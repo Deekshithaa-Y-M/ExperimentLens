@@ -6,11 +6,24 @@
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:properties": "node --experimental-vm-modules node_modules/jest/bin/jest.js calculator.properties.test.js",
-    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js calculator.unit.test.js"
+    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js calculator.unit.test.js",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js frontend.quality.test.js --runInBand --testNamePattern=\"E2E|legacy\"",
+    "test:a11y": "node --experimental-vm-modules node_modules/jest/bin/jest.js frontend.quality.test.js --runInBand --testNamePattern=\"Accessibility|keyboard|contrast|landmark\"",
+    "test:performance": "node frontend-quality.js performance",
+    "test:quality-gates": "node frontend-quality.js validate-quality-gates",
+    "lint": "eslint calculator.js experimentlens.js frontend-quality.js run-tests.js",
+    "typecheck": "tsc --project tsconfig.json",
+    "build": "node frontend-quality.js build",
+    "validate:static": "node frontend-quality.js validate-static",
+    "audit": "npm audit --audit-level=moderate"
   },
   "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "eslint": "^9.39.5",
+    "fast-check": "^3.15.0",
+    "globals": "^15.15.0",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
-    "fast-check": "^3.15.0"
+    "typescript": "^5.9.3"
   }
 }

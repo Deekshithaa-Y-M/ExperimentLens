@@ -41,12 +41,55 @@ def _source_stream(source: TextIO | str | Path) -> tuple[TextIO, bool]:
     raise UnreadableInputError("CSV input must be a text stream, string, or path")
 
 
-def ingest_csv(source: TextIO | str | Path, config: DatasetConfig) -> IngestionResult:
+def _read_bounded_text(stream: TextIO, max_bytes: int) -> str:
+    """Read text from seekable or non-seekable streams with a UTF-8 byte limit."""
+    chunks: list[str] = []
+    total_bytes = 0
+    try:
+        while True:
+            chunk = stream.read(8192)
+            if not chunk:
+                break
+            if isinstance(chunk, bytes):
+                encoded = chunk
+            else:
+                encoded = chunk.encode("utf-8")
+            total_bytes += len(encoded)
+            if total_bytes > max_bytes:
+                raise UnreadableInputError("CSV input exceeds the configured size limit")
+            chunks.append(
+                chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk
+            )
+    except UnicodeDecodeError as exc:
+        raise UnreadableInputError("CSV input is not valid UTF-8") from exc
+    except (AttributeError, OSError) as exc:
+        raise UnreadableInputError("unable to read CSV input") from exc
+    return "".join(chunks)
+
+
+def ingest_csv(
+    source: TextIO | str | Path,
+    config: DatasetConfig,
+    *,
+    max_bytes: int = 10_485_760,
+) -> IngestionResult:
     """Read CSV rows from a stream or file and produce a deterministic summary."""
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
+        raise UnreadableInputError("CSV size limit must be a positive integer")
+    if isinstance(source, str):
+        if len(source.encode("utf-8")) > max_bytes:
+            raise UnreadableInputError("CSV input exceeds the configured size limit")
+    elif isinstance(source, Path):
+        try:
+            if source.stat().st_size > max_bytes:
+                raise UnreadableInputError("CSV input exceeds the configured size limit")
+        except OSError as exc:
+            raise UnreadableInputError("unable to read CSV input") from exc
     stream, should_close = _source_stream(source)
     try:
         try:
-            reader = csv.DictReader(stream)
+            bounded_text = _read_bounded_text(stream, max_bytes)
+            reader = csv.DictReader(io.StringIO(bounded_text, newline=""))
             fieldnames = reader.fieldnames
             if fieldnames is None:
                 raise SchemaError("CSV input must contain a header")

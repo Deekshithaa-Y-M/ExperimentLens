@@ -245,6 +245,7 @@ class AnalysisResult:
     reliability_audit: ReliabilityAuditResult | None = None
     audit_findings: list[Any] = field(default_factory=list)
     audit_reason_codes: list[str] = field(default_factory=list)
+    explanation: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         def encode(value: Any) -> Any:

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legacy A/B Test Calculator — ExperimentLens</title>
+    <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+    <div class="container">
+        <header role="banner">
+            <p><a href="../index.html">← ExperimentLens dashboard</a></p>
+            <h1>Legacy A/B Test Calculator</h1>
+            <p>This offline approximation is retained for reference. It is not the ExperimentLens analysis product.</p>
+        </header>
+
+        <main role="main">
+            <section class="input-section" aria-label="Test data input">
+                <div class="input-card">
+                    <h2>Group A (Control)</h2>
+                    <div class="input-group">
+                        <label for="control-visitors">Visitors</label>
+                        <input type="number" id="control-visitors" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="control-visitors-desc">
+                        <span id="control-visitors-desc" class="sr-only">Enter the number of visitors for the control group</span>
+                    </div>
+                    <div class="input-group">
+                        <label for="control-conversions">Conversions</label>
+                        <input type="number" id="control-conversions" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="control-conversions-desc">
+                        <span id="control-conversions-desc" class="sr-only">Enter the number of conversions for the control group</span>
+                    </div>
+                </div>
+                <div class="input-card">
+                    <h2>Group B (Variant)</h2>
+                    <div class="input-group">
+                        <label for="variant-visitors">Visitors</label>
+                        <input type="number" id="variant-visitors" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="variant-visitors-desc">
+                        <span id="variant-visitors-desc" class="sr-only">Enter the number of visitors for the variant group</span>
+                    </div>
+                    <div class="input-group">
+                        <label for="variant-conversions">Conversions</label>
+                        <input type="number" id="variant-conversions" min="0" step="1" placeholder="0" aria-required="true" aria-describedby="variant-conversions-desc">
+                        <span id="variant-conversions-desc" class="sr-only">Enter the number of conversions for the variant group</span>
+                    </div>
+                </div>
+            </section>
+            <button id="calculate-btn" class="calculate-button" aria-label="Calculate statistical significance">Calculate Significance</button>
+            <section id="results-section" class="results-section hidden" aria-live="polite" aria-label="Calculation results">
+                <div class="results-content">
+                    <p class="legacy-notice"><strong>Legacy standalone calculator:</strong> these offline estimates are not the authoritative ExperimentLens analysis.</p>
+                    <div class="result-item"><span class="result-label">Control Conversion Rate:</span><span id="control-rate" class="result-value">-</span></div>
+                    <div class="result-item"><span class="result-label">Variant Conversion Rate:</span><span id="variant-rate" class="result-value">-</span></div>
+                    <div class="result-item"><span class="result-label">Legacy Approximate Confidence:</span><span id="confidence-level" class="result-value">-</span></div>
+                    <div id="verdict-badge" class="verdict-badge" role="status" aria-live="polite"></div>
+                    <section id="explanation-panel" class="explanation-panel" aria-label="Why this conclusion?">
+                        <h2>Why this conclusion?</h2>
+                        <p id="explanation-summary"></p>
+                        <dl class="explanation-facts">
+                            <div><dt>Difference</dt><dd id="explanation-difference"></dd></div>
+                            <div><dt>Uncertainty</dt><dd id="explanation-uncertainty"></dd></div>
+                            <div><dt>Statistical significance</dt><dd id="explanation-significance"></dd></div>
+                            <div><dt>Practical meaning</dt><dd id="explanation-practical"></dd></div>
+                        </dl>
+                        <div id="explanation-warnings" class="explanation-warnings"></div>
+                        <p id="explanation-next-steps" class="explanation-next-steps"></p>
+                    </section>
+                </div>
+            </section>
+        </main>
+        <aside class="privacy-notice" aria-label="Privacy notice">
+            <h2>Legacy tool notice</h2>
+            <p>This calculator runs in the browser and is an educational approximation. For audited ExperimentLens results, return to the dashboard. It does not support API reports or CSV uploads.</p>
+        </aside>
+    </div>
+    <script src="../calculator.js"></script>
+</body>
+</html>

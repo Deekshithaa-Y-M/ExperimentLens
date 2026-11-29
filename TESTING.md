@@ -88,15 +88,16 @@ Tests that z-scores are correctly converted to confidence percentages using the 
 - Tests monotonicity (higher z-scores give higher confidence)
 - Tests known values (z=1.96 ≈ 95%, z=2.58 ≈ 99%)
 
-### Property 9: Verdict badge reflects confidence threshold
+### Legacy local verdict badge uses p-value
 **Validates: Requirements 5.1, 5.2**
 
-Tests that the verdict badge correctly displays based on the confidence threshold.
-- Runs 100 iterations with random confidence values (0-100%)
-- Verifies that confidence > 95% shows "Significant Winner!" with 'significant' class
-- Verifies that confidence ≤ 95% shows "Not Significant yet" with 'not-significant' class
-- Tests boundary conditions (exactly 95%, 96%, 0%, 100%)
-- Verifies threshold is exclusive (> not ≥)
+Tests that the standalone legacy badge is explicitly qualified and uses the
+unrounded local p-value estimate.
+- Runs 100 iterations with random p-values
+- Verifies p < 0.05 shows "Legacy: statistically significant"
+- Verifies p ≥ 0.05 shows "Legacy: not statistically significant"
+- Verifies no rounded confidence value is used as the backend decision
+- Verifies the UI identifies the backend API as authoritative
 
 ## Edge Cases Tested
 
@@ -107,3 +108,80 @@ Tests that the verdict badge correctly displays based on the confidence threshol
 ## Test Results
 
 All tests should pass. If any test fails, it indicates a bug in the validation logic that needs to be fixed.
+
+## Phase 12 quality commands
+
+Frontend:
+
+```bash
+npm ci
+npm test -- --runInBand
+npm run test:unit -- --runInBand
+npm run test:properties -- --runInBand
+node run-tests.js
+npm run test:e2e
+npm run test:a11y
+npm run test:performance
+npm run lint
+npm run typecheck
+npm run build
+npm run validate:static
+npm run audit
+```
+
+Backend:
+
+```powershell
+$env:PYTHONPATH = "backend\src"
+python -m pip install -e ".\backend[test,lint,api]" build
+python -m pytest backend\tests -q
+python -m pytest backend\tests --cov=experimentlens --cov-report=term-missing -q
+python -m ruff check backend\src backend\tests
+python -m mypy backend\src
+Set-Location backend
+python -m build --wheel --sdist
+Set-Location ..
+python -c "import experimentlens; assert experimentlens.__version__ == '0.1.0'"
+```
+
+The test layers are:
+
+- unit and property tests for legacy frontend calculations;
+- Jest jsdom E2E-style tests for the static legacy flow;
+- backend pytest unit/property/integration/API/report tests;
+- repeatable ingestion/performance budgets using `tracemalloc` and `perf_counter`;
+- source/DOM accessibility automation for labels, landmarks, live regions, focus, and contrast declarations.
+
+Browser automation is limited to the repository-compatible jsdom static-flow tests. A manual
+browser pass is still required for real screen-reader behavior, actual contrast, responsive
+layout, and browser-specific keyboard behavior. Native PDF is out of scope; browser print-to-PDF
+remains the supported workflow.
+
+## Phase 13 security and container commands
+
+```powershell
+$env:PYTHONPATH = "backend\src"
+python -m pytest backend\tests\test_security.py backend\tests\test_ingestion.py backend\tests\test_api.py -q
+python -m pytest backend\tests -q
+python -m ruff check backend\src backend\tests
+python -m mypy backend\src
+python -m pip_audit -r backend\constraints.txt --no-deps --disable-pip
+npm run test:quality-gates
+npm run lint
+npm run typecheck
+```
+
+Container commands, when Docker is available:
+
+```powershell
+docker build --no-cache -t experimentlens:phase13 .
+docker run --rm -d --name experimentlens-phase13 -p 8000:8000 experimentlens:phase13
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/health
+docker stop experimentlens-phase13
+docker compose up --build
+docker compose down
+```
+
+CI includes a maintained Gitleaks action for secret scanning and least-privilege
+read-only workflow permissions. A local secret scan is not claimed unless
+Gitleaks is installed and actually run.

@@ -22,6 +22,15 @@ from .models import (
     PreRegistrationStatus,
     WarningSeverity,
 )
+from .reports import (
+    DatasetHash,
+    ReportArtifact,
+    ReportGenerationService,
+    ReportMetadata,
+    canonical_experiment_payload,
+    dataset_hash,
+    verify_dataset_hash,
+)
 from .service import AnalysisService, ServiceResult, analyze_experiment
 
 __all__ = [
@@ -32,6 +41,7 @@ __all__ = [
     "ArmSummary",
     "BinaryExperimentInput",
     "DatasetConfig",
+    "DatasetHash",
     "DatasetIssue",
     "DatasetSchema",
     "DatasetSummary",
@@ -39,9 +49,15 @@ __all__ = [
     "IngestionResult",
     "IssueSeverity",
     "PreRegistrationStatus",
+    "ReportArtifact",
+    "ReportGenerationService",
+    "ReportMetadata",
     "ServiceResult",
     "WarningSeverity",
     "analyze",
     "analyze_experiment",
+    "canonical_experiment_payload",
+    "dataset_hash",
     "ingest_csv",
+    "verify_dataset_hash",
 ]

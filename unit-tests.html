@@ -223,7 +223,7 @@
                 controlRate,
                 variantRate,
                 confidence,
-                isSignificant: confidence > 95
+                isSignificant: Math.abs(zScore) >= 1.96
             };
 
             // Update test UI
@@ -234,12 +234,12 @@
 
             const verdictBadge = document.getElementById('test-verdict-badge');
             verdictBadge.classList.remove('significant', 'not-significant');
-            if (confidence > 95) {
+            if (results.isSignificant) {
                 verdictBadge.classList.add('significant');
-                verdictBadge.textContent = 'Significant Winner!';
+                verdictBadge.textContent = 'Legacy: statistically significant';
             } else {
                 verdictBadge.classList.add('not-significant');
-                verdictBadge.textContent = 'Not Significant yet';
+                verdictBadge.textContent = 'Legacy: not statistically significant';
             }
 
             return results;
@@ -332,11 +332,11 @@
             const passed = controlRate === '0.0%' &&
                           variantRate === '0.0%' &&
                           confidenceLevel === '0%' &&
-                          verdictBadge.textContent === 'Not Significant yet' &&
+                          verdictBadge.textContent === 'Legacy: not statistically significant' &&
                           verdictBadge.classList.contains('not-significant');
 
             recordTest('Edge Cases', 'Zero conversions in both groups shows 0% confidence', passed,
-                passed ? 'Both rates: 0.0%, Confidence: 0%, Badge: Not Significant yet' : 
+                passed ? 'Both rates: 0.0%, Confidence: 0%, Badge: Legacy: not statistically significant' :
                 `Failed: Control=${controlRate}, Variant=${variantRate}, Confidence=${confidenceLevel}, Badge=${verdictBadge.textContent}`);
         }
 
@@ -364,11 +364,11 @@
             const passed = controlRate === '50.0%' &&
                           variantRate === '50.0%' &&
                           confidenceLevel === '0%' &&
-                          verdictBadge.textContent === 'Not Significant yet' &&
+                          verdictBadge.textContent === 'Legacy: not statistically significant' &&
                           verdictBadge.classList.contains('not-significant');
 
             recordTest('Edge Cases', 'Identical conversion rates show low confidence', passed,
-                passed ? 'Both rates: 50.0%, Confidence: 0%, Badge: Not Significant yet' : 
+                passed ? 'Both rates: 50.0%, Confidence: 0%, Badge: Legacy: not statistically significant' :
                 `Failed: Control=${controlRate}, Variant=${variantRate}, Confidence=${confidenceLevel}, Badge=${verdictBadge.textContent}`);
         }
 

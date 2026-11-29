@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ExperimentLens Portfolio Presentation</title>
+  <style>
+    :root { color-scheme: light; --ink:#102a43; --blue:#2563eb; --cyan:#dbeafe; --paper:#f8fafc; }
+    body { margin:0; font-family:Segoe UI,Arial,sans-serif; background:#e2e8f0; color:var(--ink); }
+    main { max-width:1100px; margin:auto; }
+    section { box-sizing:border-box; min-height:720px; padding:56px 64px; margin:24px; background:var(--paper); border-radius:18px; box-shadow:0 12px 32px #64748b33; }
+    h1 { font-size:52px; margin-bottom:12px; } h2 { font-size:38px; color:#1d4ed8; }
+    p,li { font-size:24px; line-height:1.45; } code { background:#e2e8f0; padding:2px 6px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:32px; } .card { background:white; border:1px solid #cbd5e1; border-radius:14px; padding:24px; }
+    .tag { display:inline-block; background:var(--cyan); color:#1e3a8a; padding:8px 12px; border-radius:999px; font-weight:700; }
+    nav { position:sticky; top:0; background:#0f172a; padding:10px; text-align:center; z-index:2; }
+    nav a { color:white; margin:0 10px; }
+  </style>
+</head>
+<body>
+<nav><a href="#overview">Overview</a><a href="#architecture">Architecture</a><a href="#methods">Methods</a><a href="#assets">Portfolio assets</a></nav>
+<main>
+  <section id="overview">
+    <span class="tag">Portfolio project</span>
+    <h1>ExperimentLens</h1>
+    <p>An auditable two-arm binary-experiment analysis system.</p>
+    <div class="grid">
+      <div class="card"><h2>Authoritative backend</h2><p>Typed Python core, strict API, reliability gates, JSON/HTML reports.</p></div>
+      <div class="card"><h2>Legacy frontend</h2><p>Offline educational calculator; not the authoritative interpretation surface.</p></div>
+    </div>
+  </section>
+  <section id="architecture">
+    <h2>Architecture</h2>
+    <div class="grid">
+      <div class="card"><strong>Ingress</strong><p>Trusted hosts, CORS, request byte limit, strict JSON models.</p></div>
+      <div class="card"><strong>Analysis</strong><p>Typed core, data-quality gates, statistics, reliability audit.</p></div>
+    </div>
+    <p>FastAPI middleware → strict models → statistical core → quality/reliability gates → stable response/report.</p>
+    <p><a href="architecture.mmd">Open the Mermaid architecture source</a>.</p>
+  </section>
+  <section id="methods">
+    <h2>Evidence and validation</h2>
+    <ul>
+      <li>Z-test or Fisher exact method selection.</li>
+      <li>Wilson and Newcombe intervals.</li>
+      <li>SRM, exclusions, missingness, stopping and multiplicity audits.</li>
+      <li>Reproducible seed-based Monte Carlo checks.</li>
+      <li>Full-precision values separated from display rounding.</li>
+    </ul>
+  </section>
+  <section id="assets">
+    <h2>Explore the project</h2>
+    <ul>
+      <li><a href="technical-report.md">Technical report</a></li>
+      <li><a href="../../notebooks/experimentlens_simulation.ipynb">Reproducible simulation notebook</a></li>
+      <li><a href="../../data/examples/README.md">Synthetic example data</a></li>
+      <li><a href="demo-script.md">Demo script</a></li>
+      <li><a href="references.md">References</a></li>
+    </ul>
+    <p><strong>Status:</strong> no live deployment, public GitHub asset, or recorded video is claimed.</p>
+  </section>
+</main>
+</body>
+</html>
