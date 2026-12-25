@@ -379,6 +379,13 @@ class ReportGenerationService:
             "design_status": _enum(analysis.design_status),
             "planning_metadata": analysis.planning_metadata,
         }
+        main_metrics: dict[str, float | str | None] = dict(full_precision)
+        main_metrics["absolute_mde"] = experiment.config.absolute_mde
+        main_metrics["decision_status"] = status
+        main_metrics["verdict"] = (
+            _enum(analysis.verdict) if analysis.verdict is not None else None
+        )
+        main_metrics["evidence_status"] = _enum(analysis.evidence_status)
         data = {
             "report_version": REPORT_FORMAT_VERSION,
             "analysis_method_version": REPORT_METHOD_VERSION,
@@ -397,13 +404,7 @@ class ReportGenerationService:
             "experiment_configuration": configuration,
             "data_quality_audit": data_quality,
             "statistical_methodology": methodology,
-            "main_metrics": {
-                **full_precision,
-                "absolute_mde": experiment.config.absolute_mde,
-                "decision_status": status,
-                "verdict": _enum(analysis.verdict) if analysis.verdict is not None else None,
-                "evidence_status": _enum(analysis.evidence_status),
-            },
+            "main_metrics": main_metrics,
             "confidence_intervals": {
                 "control": control_interval,
                 "treatment": treatment_interval,

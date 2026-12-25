@@ -29,7 +29,7 @@ jobs:
       - name: Run lint
         run: python -m ruff check src tests
       - name: Run type checking
-        run: python -m mypy src
+        run: python -m mypy --python-version ${{ matrix.python-version }} src
       - name: Validate package build
         run: python -m build --wheel --sdist
       - name: Verify clean import
