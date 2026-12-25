@@ -39,8 +39,9 @@
   let latestAnalysis = null;
 
   const isLocalPreview = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  apiBaseInput.value = document.documentElement.dataset.apiBase
-    || (isLocalPreview ? "http://127.0.0.1:8000" : "");
+  apiBaseInput.value = isLocalPreview
+    ? "http://127.0.0.1:8000"
+    : (document.documentElement.dataset.apiBase || "");
   if (!apiBaseInput.value) {
     apiBaseInput.placeholder = "Not configured — enter the deployed HTTPS API address";
   }

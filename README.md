@@ -1,5 +1,8 @@
 # NijamIQ
 
+**Live Demo:** <https://deekshithaa-y-m.github.io/NijamIQ/>  
+**Live API:** <https://nijamiq-api.onrender.com/docs> *(health check: `/health` — free tier wakes in ~50s after 15 min idle)*
+
 NijamIQ (*Nijam* = truth/reality in Tamil + *IQ*) is a full-stack experiment-analysis system: a static browser dashboard connected to a Python/FastAPI statistical service. It analyzes A/B experiments (binary conversion and continuous metrics like revenue/AOV/latency), multi-arm A/B/C+ tests, and secondary guardrail metrics — with raw CSV upload, saved SQLite history, real anti-peeking tracking, optional API-key auth, and pre-generated JSON/HTML reports.
 
 > **Note on internal naming:** The internal Python package stays `experimentlens` (and env vars keep the `EXPERIMENTLENS_*` prefix) for backwards compatibility with existing scripts and tests.

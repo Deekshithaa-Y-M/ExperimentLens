@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-api-base="https://nijamiq-api.onrender.com">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -319,7 +319,7 @@
             <div class="field">
               <label for="api-base">API base address</label>
               <input id="api-base" name="api_base" type="url" required spellcheck="false" autocomplete="url" aria-describedby="api-help">
-              <small id="api-help">Local preview defaults to http://127.0.0.1:8000. Public use requires a separately deployed HTTPS API that allows this page’s origin.</small>
+              <small id="api-help">Connected automatically to the live NijamIQ API on Render (free tier may take ~50s to wake up after inactivity). Local previews default to http://127.0.0.1:8000.</small>
             </div>
             <div class="field">
               <label for="api-key">API key (optional)</label>
