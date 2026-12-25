@@ -220,8 +220,14 @@ def test_deterministic_full_precision_response():
     payload = request_payload()
     first = client.post("/api/v1/analyses", json=payload)
     second = client.post("/api/v1/analyses", json=payload)
-    assert first.json() == second.json()
-    assert first.json()["analysis"]["p_value"] < 0.001
+    body1 = first.json()
+    body2 = second.json()
+    assert body1["experiment_id"] == body2["experiment_id"]
+    assert body1["analysis"] == body2["analysis"]
+    assert body1["reason_codes"] == body2["reason_codes"]
+    assert body1["run_id"] != body2["run_id"]
+    assert body2["look_number"] == body1["look_number"] + 1
+    assert body1["analysis"]["p_value"] < 0.001
 
 
 def test_invalid_boundary_shapes_are_rejected_without_analysis():

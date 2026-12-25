@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    EXPERIMENTLENS_ALLOWED_HOSTS="localhost,127.0.0.1"
+    EXPERIMENTLENS_ALLOWED_HOSTS="localhost,127.0.0.1" \
+    EXPERIMENTLENS_DB_PATH="/tmp/experimentlens.db"
 
 RUN addgroup --system experimentlens && adduser --system --ingroup experimentlens experimentlens
 

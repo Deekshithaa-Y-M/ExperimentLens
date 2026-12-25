@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: experimentlens-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    plan: free
+    envVars:
+      - key: EXPERIMENTLENS_ALLOWED_HOSTS
+        sync: false
+      - key: EXPERIMENTLENS_CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: EXPERIMENTLENS_DB_PATH
+        value: /tmp/experimentlens.db
+      - key: EXPERIMENTLENS_API_KEY
+        generateValue: false
+        sync: false

@@ -128,6 +128,7 @@ class AnalysisConfig:
     srm_blocking_p_value: float = 0.001
     pre_registration_status: PreRegistrationStatus = PreRegistrationStatus.REGISTERED
     stopping_rule_status: str = "fixed"
+    planned_baseline_rate: float | None = None
 
     def __post_init__(self) -> None:
         for name in ("alpha", "confidence_level", "target_power", "expected_treatment_share"):
@@ -149,6 +150,8 @@ class AnalysisConfig:
             raise ValidationError("pre_registration_status is invalid")
         if self.stopping_rule_status != "fixed":
             raise ValidationError("Version 1 only supports a fixed stopping rule")
+        if self.planned_baseline_rate is not None:
+            _probability(self.planned_baseline_rate, "planned_baseline_rate")
 
 @dataclass(frozen=True)
 class BinaryExperimentInput:

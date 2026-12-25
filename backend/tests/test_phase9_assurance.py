@@ -90,7 +90,9 @@ def test_identical_requests_are_reproducible() -> None:
     first = client.post("/api/v1/analyses", json=_payload()).json()
     second = client.post("/api/v1/analyses", json=_payload()).json()
 
-    assert first == second
+    assert first["experiment_id"] == second["experiment_id"]
+    assert first["analysis"] == second["analysis"]
+    assert first["reason_codes"] == second["reason_codes"]
 
 
 def test_internal_errors_are_counted_once_and_redacted(monkeypatch) -> None:

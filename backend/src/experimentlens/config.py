@@ -15,6 +15,8 @@ class RuntimeConfig:
     max_csv_bytes: int
     allowed_hosts: tuple[str, ...]
     allowed_origins: tuple[str, ...]
+    db_path: str = "data/experimentlens.db"
+    api_key: str | None = None
 
 
 def _bounded_int(
@@ -56,7 +58,10 @@ def load_runtime_config(env: Mapping[str, str] | None = None) -> RuntimeConfig:
     for origin in origins:
         if not _valid_cors_origin(origin):
             raise ValueError("EXPERIMENTLENS_CORS_ALLOWED_ORIGINS entries must be HTTPS or loopback HTTP")
-    return RuntimeConfig(max_request, max_csv, hosts, origins)
+    db_path = values.get("EXPERIMENTLENS_DB_PATH", "data/experimentlens.db").strip() or "data/experimentlens.db"
+    api_key_raw = values.get("EXPERIMENTLENS_API_KEY", "").strip()
+    api_key = api_key_raw if api_key_raw else None
+    return RuntimeConfig(max_request, max_csv, hosts, origins, db_path=db_path, api_key=api_key)
 
 
 def _valid_cors_origin(origin: str) -> bool:

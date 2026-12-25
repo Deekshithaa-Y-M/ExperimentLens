@@ -59,7 +59,9 @@ def test_mixed_sequential_requests_do_not_contaminate_results() -> None:
     valid_again = client.post("/api/v1/analyses", json=_payload())
 
     assert valid.status_code == valid_again.status_code == 200
-    assert valid.json() == valid_again.json()
+    assert valid.json()["experiment_id"] == valid_again.json()["experiment_id"]
+    assert valid.json()["analysis"] == valid_again.json()["analysis"]
+    assert valid.json()["reason_codes"] == valid_again.json()["reason_codes"]
     assert malformed.status_code == 422
     assert malformed.json()["error"]["code"] == "invalid_analysis_request"
 

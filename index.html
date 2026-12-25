@@ -89,6 +89,10 @@
                   <input id="pre-registered" type="checkbox" checked>
                   The experiment was pre-registered
                 </label>
+                <div id="prereg-notice" class="inline-notice field-wide" hidden>
+                  <span>Confirmatory mode requires pre-registration. If this experiment wasn’t pre-registered, switch to Exploratory mode to avoid a blocking failure.</span>
+                  <button id="switch-exploratory-button" class="inline-link-button" type="button">Switch to Exploratory</button>
+                </div>
                 <label class="check-field" for="primary-metric-prespecified">
                   <input id="primary-metric-prespecified" type="checkbox" checked>
                   The primary metric was pre-specified
@@ -112,6 +116,11 @@
                 <div class="field">
                   <label for="interim-looks">Interim outcome reviews</label>
                   <input id="interim-looks" type="number" min="0" step="1" value="0" required>
+                </div>
+                <div class="field">
+                  <label for="planned-baseline-rate">Planned baseline rate (optional)</label>
+                  <input id="planned-baseline-rate" type="number" min="0.000001" max="0.999999" step="any" placeholder="Uses observed control rate">
+                  <small>Helpful when the observed control rate is 0% or near 100%.</small>
                 </div>
                 <div class="field">
                   <label for="expected-treatment-share">Planned treatment allocation</label>
@@ -156,6 +165,10 @@
                   <input id="optional-stopping" type="checkbox">
                   Optional stopping was used
                 </label>
+                <label class="check-field" for="track-peeks-history">
+                  <input id="track-peeks-history" type="checkbox">
+                  Enforce anti-peeking from saved history
+                </label>
               </div>
             </details>
           </section>
@@ -165,7 +178,52 @@
               <span class="step-number">02</span>
               <div>
                 <h2 id="arms-heading">Group counts</h2>
-                <p>Use counts—not percentages—for each experiment arm.</p>
+                <p>Upload a user-level CSV to auto-fill counts, or enter them manually below.</p>
+              </div>
+            </div>
+            <div class="csv-upload-box">
+              <div class="field">
+                <label for="csv-file">Upload a CSV file (optional)</label>
+                <input id="csv-file" type="file" accept=".csv,text/csv">
+                <small>Expected columns: <code>user_id</code>, <code>group</code> (<code>control</code>/<code>treatment</code>), <code>converted</code> (<code>0</code>/<code>1</code>), and timezone-aware ISO <code>timestamp</code>.</small>
+              </div>
+              <details class="csv-options">
+                <summary>Optional CSV time window and column mapping</summary>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="csv-start">Window start (ISO UTC)</label>
+                    <input id="csv-start" type="text" placeholder="Auto-detect from file" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="csv-end">Window end (ISO UTC)</label>
+                    <input id="csv-end" type="text" placeholder="Auto-detect from file" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="csv-col-user">User ID column</label>
+                    <input id="csv-col-user" type="text" value="user_id" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="csv-col-group">Group column</label>
+                    <input id="csv-col-group" type="text" value="group" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="csv-col-converted">Conversion column</label>
+                    <input id="csv-col-converted" type="text" value="converted" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="csv-col-timestamp">Timestamp column</label>
+                    <input id="csv-col-timestamp" type="text" value="timestamp" autocomplete="off">
+                  </div>
+                </div>
+              </details>
+              <div class="csv-actions">
+                <button id="parse-csv-button" class="secondary-button" type="button">Parse CSV &amp; fill counts</button>
+                <button id="analyze-csv-button" class="secondary-button" type="button">Parse CSV &amp; run analysis</button>
+              </div>
+              <p id="csv-status" class="message" role="status" hidden></p>
+              <div id="csv-summary" class="csv-summary" hidden>
+                <p id="csv-summary-text" class="csv-summary-text"></p>
+                <ul id="csv-issues" class="csv-issues"></ul>
               </div>
             </div>
             <div class="arm-grid">
@@ -263,6 +321,10 @@
               <input id="api-base" name="api_base" type="url" required spellcheck="false" autocomplete="url" aria-describedby="api-help">
               <small id="api-help">Local preview defaults to http://127.0.0.1:8000. Public use requires a separately deployed HTTPS API that allows this page’s origin.</small>
             </div>
+            <div class="field">
+              <label for="api-key">API key (optional)</label>
+              <input id="api-key" name="api_key" type="password" autocomplete="off" placeholder="Only needed if server sets EXPERIMENTLENS_API_KEY">
+            </div>
           </section>
 
           <div class="form-actions">
@@ -289,7 +351,7 @@
 
         <section id="results-section" class="results-stack" aria-live="polite" aria-busy="false" hidden>
           <div id="analysis-status" class="status-banner" role="status">
-            <div><p class="eyebrow">Analysis state</p><h2 id="status-title"></h2><p id="status-detail"></p></div>
+            <div><p class="eyebrow">Analysis state</p><h2 id="status-title"></h2><p id="status-detail"></p><p id="verdict-banner" class="verdict-line" hidden>Verdict: <strong id="verdict-banner-label"></strong></p><p id="peek-banner" class="peek-line" hidden></p></div>
             <span id="status-pill" class="status-pill"></span>
           </div>
 
@@ -305,7 +367,11 @@
               <article class="metric-card"><span>Relative lift</span><strong id="relative-lift">—</strong><small>Treatment compared with control</small></article>
             </div>
             <dl class="stat-list">
+              <div><dt>Verdict</dt><dd id="verdict-result">—</dd></div>
+              <div><dt>Evidence status</dt><dd id="evidence-status-result">—</dd></div>
               <div><dt>p-value</dt><dd id="p-value">—</dd></div>
+              <div><dt>SRM check p-value</dt><dd id="srm-p-value-result">—</dd></div>
+              <div><dt>Design (power) status</dt><dd id="design-status-result">—</dd></div>
               <div><dt>Practical threshold (MDE)</dt><dd id="mde-value-result">—</dd></div>
               <div><dt>Significance threshold (α)</dt><dd id="alpha-result">—</dd></div>
               <div><dt>Selected method</dt><dd id="selected-method">—</dd></div>
@@ -351,6 +417,123 @@
       </aside>
     </section>
 
+    <section id="extended-analysis" class="extended-section" aria-labelledby="extended-heading">
+      <p class="eyebrow">Beyond 2-arm conversions</p>
+      <h2 id="extended-heading">Extended analysis tools</h2>
+      <p class="section-intro">Analyze continuous metrics (revenue, AOV, time on site), multi-arm A/B/C tests, and secondary guardrail metrics.</p>
+      <div class="extended-grid">
+        <section class="panel" aria-labelledby="continuous-heading">
+          <h3 id="continuous-heading">Continuous metric (Welch’s t-test)</h3>
+          <p class="panel-subcopy">Compare revenue per user, average order value, time on site, or latency.</p>
+          <div class="field-grid">
+            <div class="field">
+              <label for="cont-metric-name">Metric name</label>
+              <input id="cont-metric-name" type="text" value="revenue_per_user">
+            </div>
+            <div class="field">
+              <label for="cont-direction">Better direction</label>
+              <select id="cont-direction">
+                <option value="higher">Higher is better</option>
+                <option value="lower">Lower is better</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cont-ctrl-n">Control count</label>
+              <input id="cont-ctrl-n" type="number" min="2" step="1" value="500">
+            </div>
+            <div class="field">
+              <label for="cont-trt-n">Treatment count</label>
+              <input id="cont-trt-n" type="number" min="2" step="1" value="500">
+            </div>
+            <div class="field">
+              <label for="cont-ctrl-mean">Control mean</label>
+              <input id="cont-ctrl-mean" type="number" step="any" value="10.0">
+            </div>
+            <div class="field">
+              <label for="cont-trt-mean">Treatment mean</label>
+              <input id="cont-trt-mean" type="number" step="any" value="12.0">
+            </div>
+            <div class="field">
+              <label for="cont-ctrl-sd">Control std dev</label>
+              <input id="cont-ctrl-sd" type="number" min="0" step="any" value="5.0">
+            </div>
+            <div class="field">
+              <label for="cont-trt-sd">Treatment std dev</label>
+              <input id="cont-trt-sd" type="number" min="0" step="any" value="6.0">
+            </div>
+            <div class="field field-wide">
+              <label for="cont-mde">Practical threshold (optional, in metric units)</label>
+              <input id="cont-mde" type="number" min="0.000001" step="any" placeholder="e.g. 1.0">
+            </div>
+            <div class="field field-wide">
+              <label for="cont-csv-column">Or analyze a numeric column from the uploaded CSV above</label>
+              <input id="cont-csv-column" type="text" value="revenue" placeholder="revenue">
+            </div>
+          </div>
+          <div class="csv-actions">
+            <button id="run-continuous-btn" class="secondary-button" type="button">Run continuous test</button>
+            <button id="run-continuous-csv-btn" class="secondary-button" type="button">Run from CSV column</button>
+          </div>
+          <div id="continuous-result" class="extended-result" role="status" hidden></div>
+        </section>
+
+        <section class="panel" aria-labelledby="multiarm-heading">
+          <h3 id="multiarm-heading">Multi-arm test (A/B/C+)</h3>
+          <p class="panel-subcopy">Compare multiple variants against control with automatic multiple-testing correction.</p>
+          <div class="field-grid">
+            <div class="field field-wide">
+              <label for="ma-correction">Multiple-testing correction</label>
+              <select id="ma-correction">
+                <option value="holm">Holm-Bonferroni (recommended)</option>
+                <option value="bonferroni">Bonferroni (most conservative)</option>
+                <option value="bh">Benjamini-Hochberg (FDR)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ma-ctrl-n">Control eligible</label>
+              <input id="ma-ctrl-n" type="number" min="1" step="1" value="1000">
+            </div>
+            <div class="field">
+              <label for="ma-ctrl-s">Control conversions</label>
+              <input id="ma-ctrl-s" type="number" min="0" step="1" value="100">
+            </div>
+            <div class="field">
+              <label for="ma-vb-n">Variant B eligible</label>
+              <input id="ma-vb-n" type="number" min="1" step="1" value="1000">
+            </div>
+            <div class="field">
+              <label for="ma-vb-s">Variant B conversions</label>
+              <input id="ma-vb-s" type="number" min="0" step="1" value="110">
+            </div>
+            <div class="field">
+              <label for="ma-vc-n">Variant C eligible</label>
+              <input id="ma-vc-n" type="number" min="1" step="1" value="1000">
+            </div>
+            <div class="field">
+              <label for="ma-vc-s">Variant C conversions</label>
+              <input id="ma-vc-s" type="number" min="0" step="1" value="150">
+            </div>
+          </div>
+          <button id="run-multiarm-btn" class="secondary-button" type="button">Run A/B/C analysis</button>
+          <div id="multiarm-result" class="extended-result" role="status" hidden></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="history-section" class="extended-section" aria-labelledby="history-heading">
+      <div class="section-title-row">
+        <div>
+          <p class="eyebrow">Saved analyses</p>
+          <h2 id="history-heading">Experiment history</h2>
+        </div>
+        <button id="refresh-history-btn" class="secondary-button" type="button">Refresh history</button>
+      </div>
+      <div class="panel">
+        <p id="history-status" class="panel-subcopy">Past runs and pre-generated reports are saved locally in SQLite so downloads never recalculate from scratch.</p>
+        <ul id="history-list" class="history-list"></ul>
+      </div>
+    </section>
+
     <section id="how-it-works" class="how-section" aria-labelledby="how-heading">
       <p class="eyebrow">A careful read of the evidence</p>
       <h2 id="how-heading">What ExperimentLens does—and doesn’t do</h2>
@@ -359,7 +542,7 @@
         <article><span>02</span><h3>Reports estimates with uncertainty</h3><p>Shows effect estimates, confidence intervals, p-values, and practical thresholds separately.</p></article>
         <article><span>03</span><h3>Keeps limitations visible</h3><p>A blocked or exploratory result is not presented as a confirmatory win. Statistical evidence alone does not establish causality.</p></article>
       </div>
-      <p class="privacy-note">Requests are processed in memory by the API. Do not send sensitive identifiers or confidential datasets. No CSV upload is available in this interface.</p>
+      <p class="privacy-note">Requests and uploaded CSV files are parsed in memory by the API. Do not send sensitive identifiers or confidential datasets.</p>
     </section>
     <footer class="site-footer">
       <a href="legacy/index.html">Open the legacy standalone calculator</a>

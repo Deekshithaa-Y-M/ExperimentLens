@@ -169,6 +169,32 @@ describe("ExperimentLens dashboard E2E", () => {
     expect(document.getElementById("explanation-summary").textContent).toContain("uncertain");
   });
 
+  test("E2E: renders verdict, design status, SRM p-value, and syncs pre-registration notice", async () => {
+    const resp = analysisResponse("confirmatory");
+    resp.analysis.verdict = "statistically_significant_practical_impact_uncertain";
+    resp.analysis.evidence_status = "significant";
+    resp.analysis.design_status = "underpowered";
+    resp.analysis.srm_p_value = 0.4821;
+    resp.analysis.observed_treatment_share = 0.503;
+    window.fetch.mockResolvedValue({ ok: true, json: async () => resp });
+    await submit();
+
+    expect(document.getElementById("verdict-result").textContent).toContain("statistically_significant_practical_impact_uncertain");
+    expect(document.getElementById("verdict-banner").hidden).toBe(false);
+    expect(document.getElementById("design-status-result").textContent).toBe("Underpowered");
+    expect(document.getElementById("srm-p-value-result").textContent).toContain("0.4821");
+
+    const mode = document.getElementById("analysis-mode");
+    const prereg = document.getElementById("pre-registered");
+    const notice = document.getElementById("prereg-notice");
+    prereg.checked = false;
+    prereg.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(notice.hidden).toBe(false);
+    document.getElementById("switch-exploratory-button").click();
+    expect(mode.value).toBe("exploratory");
+    expect(notice.hidden).toBe(true);
+  });
+
   test.each(["blocked", "exploratory"])("E2E: preserves %s result state", async (status) => {
     window.fetch.mockResolvedValue({
       ok: true,

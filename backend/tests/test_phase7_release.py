@@ -40,7 +40,9 @@ def test_valid_analysis_preserves_full_precision_and_is_deterministic() -> None:
     second = client.post("/api/v1/analyses", json=_payload())
 
     assert first.status_code == second.status_code == 200
-    assert first.json() == second.json()
+    assert first.json()["experiment_id"] == second.json()["experiment_id"]
+    assert first.json()["analysis"] == second.json()["analysis"]
+    assert first.json()["reason_codes"] == second.json()["reason_codes"]
     assert first.json()["analysis"]["control_rate"] == 0.1
     assert first.json()["analysis"]["treatment_rate"] == 0.15
     assert first.json()["analysis"]["p_value"] < 0.05

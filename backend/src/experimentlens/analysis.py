@@ -102,11 +102,32 @@ def analyze(experiment: BinaryExperimentInput) -> AnalysisResult:
             c.success_count, c.eligible_count, t.success_count, t.eligible_count,
             cfg.confidence_level,
         )
+        baseline_for_power = (
+            cfg.planned_baseline_rate
+            if cfg.planned_baseline_rate is not None
+            else result.control_rate
+        )
+        baseline_source = (
+            "planned_baseline_rate"
+            if cfg.planned_baseline_rate is not None
+            else "observed_control_rate"
+        )
         try:
-            required = required_sample_sizes(result.control_rate, cfg)
+            required = required_sample_sizes(baseline_for_power, cfg)
         except ValidationError as exc:
-            planning_error = str(exc)
-            result.warnings.append(_planning_warning(str(exc)))
+            target_rate = (
+                baseline_for_power + cfg.absolute_mde
+                if cfg.mde_direction.value != "lower"
+                else baseline_for_power - cfg.absolute_mde
+            )
+            planning_error = (
+                f"{exc} (baseline={baseline_for_power:.4%}, "
+                f"MDE={cfg.absolute_mde:.4%}, target={target_rate:.4%}, "
+                f"source={baseline_source}). "
+                "Supply a planned baseline rate strictly between 0% and 100% "
+                "so the target rate also stays inside (0%, 100%)."
+            )
+            result.warnings.append(_planning_warning(planning_error))
         else:
             result.required_control_sample_size, result.required_treatment_sample_size = required
             result.planning_method = (
@@ -114,11 +135,12 @@ def analyze(experiment: BinaryExperimentInput) -> AnalysisResult:
                 else "integer_pair_power_search"
             )
             result.planning_metadata = {
-                "baseline_rate": result.control_rate,
+                "baseline_rate": baseline_for_power,
+                "baseline_source": baseline_source,
                 "treatment_rate_at_mde": (
-                    result.control_rate + cfg.absolute_mde
+                    baseline_for_power + cfg.absolute_mde
                     if cfg.mde_direction.value != "lower"
-                    else result.control_rate - cfg.absolute_mde
+                    else baseline_for_power - cfg.absolute_mde
                 ),
                 "target_power": cfg.target_power,
                 "allocation_share": cfg.expected_treatment_share,

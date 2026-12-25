@@ -1,8 +1,13 @@
 """Versioned FastAPI boundary for the ExperimentLens statistical service."""
 
+import csv
+import hmac
+import io
+import json
 import logging
 import math
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, cast
 from uuid import uuid4
 
@@ -16,7 +21,20 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .compat import StrEnum
 from .config import load_runtime_config
+from .dataset_models import DatasetConfig, DatasetIssue, DatasetSchema
+from .dataset_validation import parse_timestamp
 from .errors import ValidationError
+from .extended import (
+    BinaryArmSimple,
+    ContinuousArmSummary,
+    CorrectionMethod,
+    analyze_continuous,
+    analyze_multi_arm_binary,
+    evaluate_guardrails,
+    extract_continuous_from_csv,
+)
+from .ingestion import ingest_csv
+from .ingestion_errors import SchemaError, UnreadableInputError
 from .models import (
     AnalysisConfig,
     ArmCounts,
@@ -36,6 +54,7 @@ from .reliability import (
 )
 from .reports import ReportArtifact, ReportGenerationService, safe_report_filename
 from .service import analyze_experiment
+from .storage import ExperimentStore
 
 logger = logging.getLogger("experimentlens.api")
 
@@ -91,6 +110,8 @@ class ConfigRequest(BaseModel):
     optional_stopping_declared: bool = False
     registered_before_outcome_inspection: bool = True
     cross_group_count: StrictInt = Field(default=0, ge=0)
+    planned_baseline_rate: float | None = Field(default=None, gt=0, lt=1)
+    track_peeks_from_history: bool = False
 
     @model_validator(mode="after")
     def validate_finite_values(self) -> "ConfigRequest":
@@ -107,6 +128,8 @@ class ConfigRequest(BaseModel):
         ):
             if not math.isfinite(getattr(self, name)):
                 raise ValueError(f"{name} must be finite")
+        if self.planned_baseline_rate is not None and not math.isfinite(self.planned_baseline_rate):
+            raise ValueError("planned_baseline_rate must be finite")
         return self
 
 
@@ -229,6 +252,10 @@ class AnalysisResponse(BaseModel):
     experiment_id: str
     analysis: AnalysisPayload
     reason_codes: list[str]
+    run_id: str | None = None
+    look_number: int | None = None
+    prior_looks: int | None = None
+    created_at: str | None = None
 
 
 class ErrorDetail(BaseModel):
@@ -241,13 +268,76 @@ class ErrorResponse(BaseModel):
     error: dict[str, Any]
 
 
+class CsvIngestionRequest(BaseModel):
+    """JSON request contract for ``POST /api/v1/ingestion/csv``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    csv_content: str = Field(min_length=1)
+    experiment_start: str | None = None
+    experiment_end: str | None = None
+    expected_treatment_share: float = Field(default=0.50, gt=0, lt=1)
+    user_id_column: str = Field(default="user_id", min_length=1)
+    group_column: str = Field(default="group", min_length=1)
+    conversion_column: str = Field(default="converted", min_length=1)
+    timestamp_column: str = Field(default="timestamp", min_length=1)
+    preview_limit: StrictInt = Field(default=10, ge=0, le=50)
+
+    @model_validator(mode="after")
+    def validate_csv_request(self) -> "CsvIngestionRequest":
+        if not math.isfinite(self.expected_treatment_share):
+            raise ValueError("expected_treatment_share must be finite")
+        for col_name in (
+            "user_id_column",
+            "group_column",
+            "conversion_column",
+            "timestamp_column",
+        ):
+            if not getattr(self, col_name).strip():
+                raise ValueError(f"{col_name} must not be blank")
+        return self
+
+
+class CsvIssuePayload(BaseModel):
+    code: str
+    severity: str
+    row_numbers: list[int]
+    row_identifiers: list[str]
+    affected_column: str | None
+    message: str
+    evidence: str
+    remediation: str
+
+
+class CsvIngestionResponse(BaseModel):
+    """Validated summary, derived arm counts, issues, and preview for an uploaded CSV."""
+
+    dataset_hash: str
+    has_blocking_issues: bool
+    window_auto_detected: bool
+    experiment_start: str
+    experiment_end: str
+    detected_columns: list[str]
+    control: ArmRequest
+    treatment: ArmRequest
+    cross_group_count: int
+    summary: dict[str, Any]
+    issues: list[CsvIssuePayload]
+    preview: dict[str, Any]
+
+
 def _arm(value: ArmRequest) -> ArmCounts:
     return ArmCounts(**value.model_dump())
 
 
-def _domain_input(value: AnalysisRequest) -> BinaryExperimentInput:
+def _domain_input(value: AnalysisRequest, *, prior_looks: int = 0) -> BinaryExperimentInput:
     config = value.config
     confirmatory = config.mode == AnalysisMode.CONFIRMATORY
+    effective_interim_looks = (
+        max(config.interim_looks, prior_looks)
+        if config.track_peeks_from_history
+        else config.interim_looks
+    )
     return BinaryExperimentInput(
         experiment_id=value.experiment_id,
         control=_arm(value.control),
@@ -269,6 +359,7 @@ def _domain_input(value: AnalysisRequest) -> BinaryExperimentInput:
                 if confirmatory and config.pre_registered is not False
                 else PreRegistrationStatus.NOT_REGISTERED
             ),
+            planned_baseline_rate=config.planned_baseline_rate,
         ),
         audit_context=ReliabilityAuditContext(
             multiple_testing=MultipleTestingContext(
@@ -280,7 +371,7 @@ def _domain_input(value: AnalysisRequest) -> BinaryExperimentInput:
             ),
             stopping=StoppingContext(
                 registered_stopping_rule=config.registered_stopping_rule,
-                interim_looks=config.interim_looks,
+                interim_looks=effective_interim_looks,
                 analysis_before_end_condition=config.analysis_before_end_condition,
                 optional_stopping_declared=config.optional_stopping_declared,
                 registered_before_outcome_inspection=config.registered_before_outcome_inspection,
@@ -304,25 +395,33 @@ def _finite(value: Any, path: str = "analysis") -> None:
 
 app = FastAPI(title="ExperimentLens API", version=__version__)
 runtime_config = load_runtime_config()
+store = ExperimentStore(runtime_config.db_path)
 
 
 class RequestSizeLimitMiddleware:
     """Reject oversized request bodies before JSON parsing or analysis."""
 
-    def __init__(self, app: Any, max_request_bytes: int) -> None:
+    def __init__(
+        self,
+        app: Any,
+        max_request_bytes: int,
+        path_limits: dict[str, int] | None = None,
+    ) -> None:
         self.app = app
         self.max_request_bytes = max_request_bytes
+        self.path_limits = path_limits or {}
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
             await self.app(scope, receive, send)
             return
+        limit = self.path_limits.get(scope.get("path", ""), self.max_request_bytes)
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         content_length = headers.get(b"content-length")
         if content_length:
             try:
                 declared_length = int(content_length)
-                if declared_length < 0 or declared_length > self.max_request_bytes:
+                if declared_length < 0 or declared_length > limit:
                     await JSONResponse(
                         status_code=413,
                         content={
@@ -345,7 +444,7 @@ class RequestSizeLimitMiddleware:
             if message["type"] != "http.request":
                 continue
             chunk = message.get("body", b"")
-            if len(body) + len(chunk) > self.max_request_bytes:
+            if len(body) + len(chunk) > limit:
                 await JSONResponse(
                     status_code=413,
                     content={
@@ -371,16 +470,45 @@ class RequestSizeLimitMiddleware:
         await self.app(scope, replay_receive, send)
 
 
-app.add_middleware(RequestSizeLimitMiddleware, max_request_bytes=runtime_config.max_request_bytes)
+app.add_middleware(
+    RequestSizeLimitMiddleware,
+    max_request_bytes=runtime_config.max_request_bytes,
+    path_limits={
+        "/api/v1/ingestion/csv": max(
+            runtime_config.max_request_bytes, runtime_config.max_csv_bytes
+        ),
+        "/api/v1/analyses/continuous/csv": max(
+            runtime_config.max_request_bytes, runtime_config.max_csv_bytes
+        ),
+    },
+)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(runtime_config.allowed_hosts))
 if runtime_config.allowed_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(runtime_config.allowed_origins),
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Request-ID"],
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "X-Request-ID", "X-API-Key"],
         max_age=600,
     )
+
+
+@app.middleware("http")
+async def api_key_auth_middleware(request: Request, call_next: Any) -> JSONResponse:
+    expected = runtime_config.api_key
+    if expected and request.url.path.startswith("/api/v1/") and request.method != "OPTIONS":
+        supplied = request.headers.get("x-api-key", "")
+        if not hmac.compare_digest(supplied, expected):
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": {
+                        "code": "unauthorized",
+                        "message": "A valid X-API-Key header is required.",
+                    }
+                },
+            )
+    return cast(JSONResponse, await call_next(request))
 
 
 @app.middleware("http")
@@ -399,7 +527,9 @@ async def security_headers_middleware(request: Request, call_next: Any) -> JSONR
             "connect-src 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"
         )
-    elif request.url.path == "/api/v1/reports/html":
+    elif request.url.path == "/api/v1/reports/html" or (
+        request.url.path.startswith("/api/v1/reports/") and request.url.path.endswith("/html")
+    ):
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; style-src 'unsafe-inline'; "
             "frame-ancestors 'none'; base-uri 'none'"
@@ -533,15 +663,357 @@ def metrics_snapshot() -> dict[str, Any]:
     return metrics.snapshot()
 
 
+def _issue_payload(issue: DatasetIssue) -> CsvIssuePayload:
+    return CsvIssuePayload(
+        code=issue.code,
+        severity=issue.severity.value,
+        row_numbers=list(issue.row_numbers[:50]),
+        row_identifiers=list(issue.row_identifiers[:50]),
+        affected_column=issue.affected_column,
+        message=issue.message,
+        evidence=issue.evidence,
+        remediation=issue.remediation,
+    )
+
+
+def _resolve_csv_window(
+    csv_content: str,
+    timestamp_column: str,
+    start_text: str | None,
+    end_text: str | None,
+) -> tuple[datetime, datetime, bool, list[str]]:
+    start_clean = start_text.strip() if start_text else ""
+    end_clean = end_text.strip() if end_text else ""
+    if bool(start_clean) != bool(end_clean):
+        raise SchemaError(
+            "Provide both experiment_start and experiment_end, or leave both blank to auto-detect."
+        )
+
+    detected_columns: list[str] = []
+    timestamps: list[datetime] = []
+    try:
+        reader = csv.DictReader(io.StringIO(csv_content, newline=""))
+        if reader.fieldnames is not None:
+            detected_columns = [str(name) for name in reader.fieldnames]
+        if not start_clean and not end_clean and timestamp_column in detected_columns:
+            for row in reader:
+                parsed = parse_timestamp(row.get(timestamp_column) or "")
+                if parsed is not None:
+                    timestamps.append(parsed)
+    except csv.Error as exc:
+        raise UnreadableInputError("malformed CSV input") from exc
+
+    if start_clean and end_clean:
+        start = parse_timestamp(start_clean)
+        end = parse_timestamp(end_clean)
+        if start is None or end is None:
+            raise SchemaError(
+                "experiment_start and experiment_end must be valid timezone-aware ISO timestamps."
+            )
+        return start, end, False, detected_columns
+
+    if not timestamps:
+        return (
+            datetime(1970, 1, 1, tzinfo=timezone.utc),
+            datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone.utc),
+            True,
+            detected_columns,
+        )
+    earliest = min(timestamps)
+    latest = max(timestamps) + timedelta(microseconds=1)
+    return earliest, latest, True, detected_columns
+
+
+@app.post("/api/v1/ingestion/csv", response_model=CsvIngestionResponse, status_code=200)
+def ingest_csv_upload(request: CsvIngestionRequest) -> CsvIngestionResponse | JSONResponse:
+    """Validate and aggregate a raw user-level CSV into auditable arm counts."""
+    try:
+        if len(request.csv_content.encode("utf-8")) > runtime_config.max_csv_bytes:
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "error": {
+                        "code": "request_too_large",
+                        "message": "CSV content exceeds the configured size limit.",
+                    }
+                },
+            )
+        schema = DatasetSchema(
+            required_columns=(
+                request.user_id_column.strip(),
+                request.group_column.strip(),
+                request.conversion_column.strip(),
+                request.timestamp_column.strip(),
+            ),
+            user_id_column=request.user_id_column.strip(),
+            group_column=request.group_column.strip(),
+            conversion_column=request.conversion_column.strip(),
+            timestamp_column=request.timestamp_column.strip(),
+        )
+        start, end, auto_detected, detected_columns = _resolve_csv_window(
+            request.csv_content,
+            schema.timestamp_column,
+            request.experiment_start,
+            request.experiment_end,
+        )
+        config = DatasetConfig(
+            experiment_start=start,
+            experiment_end=end,
+            expected_treatment_share=request.expected_treatment_share,
+            schema=schema,
+        )
+        result = ingest_csv(
+            io.StringIO(request.csv_content),
+            config,
+            max_bytes=runtime_config.max_csv_bytes,
+        )
+    except (SchemaError, UnreadableInputError) as exc:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "invalid_csv_input",
+                    "message": str(exc),
+                    "details": [],
+                }
+            },
+        )
+
+    control_arm, treatment_arm = result.summary.to_arm_counts()
+    return CsvIngestionResponse(
+        dataset_hash=result.dataset_hash,
+        has_blocking_issues=result.has_blocking_issues,
+        window_auto_detected=auto_detected,
+        experiment_start=start.isoformat().replace("+00:00", "Z"),
+        experiment_end=end.isoformat().replace("+00:00", "Z"),
+        detected_columns=detected_columns,
+        control=ArmRequest(
+            assignment_count=control_arm.assignment_count,
+            records_received=control_arm.records_received,
+            eligible_count=control_arm.eligible_count,
+            success_count=control_arm.success_count,
+            missing_count=control_arm.missing_count,
+            invalid_count=control_arm.invalid_count,
+            excluded_count=control_arm.excluded_count,
+            duplicate_count=control_arm.duplicate_count,
+            valid_count=control_arm.valid_count,
+        ),
+        treatment=ArmRequest(
+            assignment_count=treatment_arm.assignment_count,
+            records_received=treatment_arm.records_received,
+            eligible_count=treatment_arm.eligible_count,
+            success_count=treatment_arm.success_count,
+            missing_count=treatment_arm.missing_count,
+            invalid_count=treatment_arm.invalid_count,
+            excluded_count=treatment_arm.excluded_count,
+            duplicate_count=treatment_arm.duplicate_count,
+            valid_count=treatment_arm.valid_count,
+        ),
+        cross_group_count=result.summary.cross_group_user_count,
+        summary={
+            "total_raw_rows": result.summary.total_raw_rows,
+            "rows_retained": result.summary.rows_retained,
+            "rows_excluded": result.summary.rows_excluded,
+            "rows_missing_required_values": result.summary.rows_missing_required_values,
+            "rows_invalid_values": result.summary.rows_invalid_values,
+            "rows_outside_time_window": result.summary.rows_outside_time_window,
+            "unique_assigned_users": result.summary.unique_assigned_users,
+            "duplicate_user_count": result.summary.duplicate_user_count,
+            "cross_group_user_count": result.summary.cross_group_user_count,
+            "per_category_exclusion_counts": result.summary.per_category_exclusion_counts,
+            "column_mapping": result.summary.column_mapping,
+        },
+        issues=[_issue_payload(issue) for issue in result.issues],
+        preview=result.preview(limit=request.preview_limit),
+    )
+
+
+class ContinuousArmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="arm", min_length=1)
+    count: StrictInt = Field(ge=2)
+    mean: float
+    std_dev: float = Field(ge=0)
+
+
+class ContinuousAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    experiment_id: str = Field(min_length=1)
+    metric_name: str = Field(default="revenue_per_user", min_length=1)
+    control: ContinuousArmRequest
+    treatment: ContinuousArmRequest
+    alpha: float = Field(default=0.05, gt=0, lt=1)
+    confidence_level: float = Field(default=0.95, gt=0, lt=1)
+    mde_value: float | None = Field(default=None, gt=0)
+    metric_direction: Direction = Direction.HIGHER
+
+
+class ContinuousCsvRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    experiment_id: str = Field(min_length=1)
+    metric_name: str = Field(default="revenue", min_length=1)
+    csv_content: str = Field(min_length=1)
+    value_column: str = Field(default="revenue", min_length=1)
+    group_column: str = Field(default="group", min_length=1)
+    control_label: str = Field(default="control", min_length=1)
+    treatment_label: str = Field(default="treatment", min_length=1)
+    alpha: float = Field(default=0.05, gt=0, lt=1)
+    confidence_level: float = Field(default=0.95, gt=0, lt=1)
+    mde_value: float | None = Field(default=None, gt=0)
+    metric_direction: Direction = Direction.HIGHER
+
+
+class MultiArmBinaryArmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    eligible_count: StrictInt = Field(ge=1)
+    success_count: StrictInt = Field(ge=0)
+
+
+class MultiArmAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    experiment_id: str = Field(min_length=1)
+    control: MultiArmBinaryArmRequest
+    variants: list[MultiArmBinaryArmRequest] = Field(min_length=1, max_length=20)
+    alpha: float = Field(default=0.05, gt=0, lt=1)
+    confidence_level: float = Field(default=0.95, gt=0, lt=1)
+    correction: CorrectionMethod = "holm"
+
+
+class GuardrailMetricRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    metric_type: Literal["binary", "continuous"]
+    direction: Direction = Direction.HIGHER
+    max_regression: float | None = Field(default=None, gt=0)
+    control: dict[str, int | float]
+    treatment: dict[str, int | float]
+
+
+class GuardrailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    alpha: float = Field(default=0.05, gt=0, lt=1)
+    guardrails: list[GuardrailMetricRequest] = Field(min_length=1, max_length=20)
+
+
+@app.post("/api/v1/analyses/continuous", status_code=200)
+def create_continuous_analysis(request: ContinuousAnalysisRequest) -> dict[str, object]:
+    """Compare two arms on a continuous metric (e.g. revenue, AOV, latency)."""
+    result = analyze_continuous(
+        experiment_id=request.experiment_id,
+        metric_name=request.metric_name,
+        control=ContinuousArmSummary(**request.control.model_dump()),
+        treatment=ContinuousArmSummary(**request.treatment.model_dump()),
+        alpha=request.alpha,
+        confidence_level=request.confidence_level,
+        mde_value=request.mde_value,
+        metric_direction=request.metric_direction,
+    )
+    _finite(result)
+    return result
+
+
+@app.post("/api/v1/analyses/continuous/csv", status_code=200, response_model=None)
+def create_continuous_csv_analysis(request: ContinuousCsvRequest) -> dict[str, object] | JSONResponse:
+    """Extract a numeric column (e.g. revenue) from CSV and run Welch's t-test."""
+    if len(request.csv_content.encode("utf-8")) > runtime_config.max_csv_bytes:
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": {
+                    "code": "request_too_large",
+                    "message": "CSV content exceeds the configured size limit.",
+                }
+            },
+        )
+    control, treatment, skipped_rows = extract_continuous_from_csv(
+        request.csv_content,
+        value_column=request.value_column.strip(),
+        group_column=request.group_column.strip(),
+        control_label=request.control_label.strip(),
+        treatment_label=request.treatment_label.strip(),
+    )
+    result = analyze_continuous(
+        experiment_id=request.experiment_id,
+        metric_name=request.metric_name,
+        control=control,
+        treatment=treatment,
+        alpha=request.alpha,
+        confidence_level=request.confidence_level,
+        mde_value=request.mde_value,
+        metric_direction=request.metric_direction,
+    )
+    result["skipped_rows"] = skipped_rows
+    result["value_column"] = request.value_column.strip()
+    _finite(result)
+    return result
+
+
+@app.post("/api/v1/analyses/multi-arm", status_code=200)
+def create_multi_arm_analysis(request: MultiArmAnalysisRequest) -> dict[str, object]:
+    """Analyze an A/B/C+ binary conversion test with multiple-testing correction."""
+    result = analyze_multi_arm_binary(
+        experiment_id=request.experiment_id,
+        control=BinaryArmSimple(**request.control.model_dump()),
+        variants=[BinaryArmSimple(**variant.model_dump()) for variant in request.variants],
+        alpha=request.alpha,
+        confidence_level=request.confidence_level,
+        correction=request.correction,
+    )
+    _finite(result)
+    return result
+
+
+@app.post("/api/v1/analyses/guardrails", status_code=200)
+def check_guardrails(request: GuardrailRequest) -> dict[str, object]:
+    """Evaluate secondary guardrail metrics for statistically significant regressions."""
+    result = evaluate_guardrails(
+        [item.model_dump() for item in request.guardrails],
+        alpha=request.alpha,
+    )
+    _finite(result)
+    return result
+
+
 @app.post("/api/v1/analyses", response_model=AnalysisResponse, status_code=200)
 def create_analysis(request: AnalysisRequest, http_request: Request) -> AnalysisResponse:
-    service_result = analyze_experiment(_domain_input(request))
+    prior_looks = store.count_prior_looks(request.experiment_id)
+    experiment = _domain_input(request, prior_looks=prior_looks)
+    service_result = analyze_experiment(experiment)
     payload = service_result.analysis.to_dict()
     _finite(payload)
+    artifact = ReportGenerationService().generate(
+        experiment,
+        service_result.analysis,
+        service_result.reason_codes,
+    )
+    saved = store.save_run(
+        experiment_id=service_result.analysis.experiment_id,
+        analysis_status=service_result.analysis.analysis_status.value,
+        verdict=None if service_result.analysis.verdict is None else service_result.analysis.verdict.value,
+        reliability=service_result.analysis.reliability.value,
+        request_data=request.model_dump(mode="json"),
+        analysis_data=payload,
+        report_json_data=artifact.to_dict(),
+        report_html=artifact.html,
+        report_filename_json=artifact.download_filename(),
+        report_filename_html=safe_report_filename(request.experiment_id, "html"),
+    )
     response = AnalysisResponse(
         experiment_id=service_result.analysis.experiment_id,
         analysis=AnalysisPayload.model_validate(payload),
         reason_codes=list(service_result.reason_codes),
+        run_id=saved.run_id,
+        look_number=saved.look_number,
+        prior_looks=prior_looks,
+        created_at=saved.created_at,
     )
     if response.analysis.analysis_status == "blocked":
         metrics.record_analysis(
@@ -584,6 +1056,68 @@ def _generate_report(request: AnalysisRequest) -> ReportArtifact:
         service_result.reason_codes,
     )
     return artifact
+
+
+@app.get("/api/v1/history", status_code=200)
+def list_history(limit: int = 50, experiment_id: str | None = None) -> dict[str, Any]:
+    """List saved experiment analyses from SQLite history."""
+    runs = store.list_runs(limit=limit, experiment_id=experiment_id)
+    return {"runs": runs, "count": len(runs)}
+
+
+@app.get("/api/v1/history/{run_id}", status_code=200, response_model=None)
+def get_history_run(run_id: str) -> dict[str, Any] | JSONResponse:
+    """Return a single saved analysis run."""
+    run = store.get_run(run_id)
+    if run is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "not_found", "message": "Saved analysis run not found."}},
+        )
+    return run
+
+
+@app.delete("/api/v1/history/{run_id}", status_code=200, response_model=None)
+def delete_history_run(run_id: str) -> dict[str, Any] | JSONResponse:
+    """Delete a saved analysis run from history."""
+    if not store.delete_run(run_id):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "not_found", "message": "Saved analysis run not found."}},
+        )
+    return {"deleted": True, "run_id": run_id}
+
+
+@app.get("/api/v1/reports/{run_id}/json", response_model=None)
+def get_saved_json_report(run_id: str) -> JSONResponse:
+    """Serve a previously saved JSON report without recalculating."""
+    saved = store.get_report(run_id, "json")
+    if saved is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "not_found", "message": "Saved report not found."}},
+        )
+    content, filename = saved
+    return JSONResponse(
+        content=json.loads(content),
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/v1/reports/{run_id}/html", response_model=None)
+def get_saved_html_report(run_id: str) -> HTMLResponse | JSONResponse:
+    """Serve a previously saved HTML report without recalculating."""
+    saved = store.get_report(run_id, "html")
+    if saved is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "not_found", "message": "Saved report not found."}},
+        )
+    content, filename = saved
+    return HTMLResponse(
+        content=content,
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @app.post("/api/v1/reports/json")
