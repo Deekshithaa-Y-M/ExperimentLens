@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: experimentlens-api
+    name: nijamiq-api
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health

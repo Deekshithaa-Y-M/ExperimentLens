@@ -34,7 +34,7 @@ if (mode === "lint" || mode === "typecheck") {
       : path.join(root, "dist", file);
     fs.copyFileSync(source, destination);
   }
-  console.log("PASS: static ExperimentLens dashboard build -> dist/");
+  console.log("PASS: static NijamIQ dashboard build -> dist/");
 } else if (mode === "validate-static") {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const required = [

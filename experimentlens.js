@@ -396,7 +396,7 @@
         : (error instanceof Error ? error.message : "The analysis request failed unexpectedly."));
     } finally {
       analyzeButton.disabled = false;
-      analyzeButton.querySelector("span").textContent = "Run ExperimentLens analysis";
+      analyzeButton.querySelector("span").textContent = "Run NijamIQ analysis";
       resultsSection.setAttribute("aria-busy", "false");
     }
   });

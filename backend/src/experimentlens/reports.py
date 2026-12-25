@@ -576,7 +576,7 @@ def _render_html(data: dict[str, object]) -> str:
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        "<title>ExperimentLens Analysis Report</title>"
+        "<title>NijamIQ Analysis Report</title>"
         "<style>"
         "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#111827;"
         "background:#fff;line-height:1.5;margin:0;padding:2rem}"
@@ -592,7 +592,7 @@ def _render_html(data: dict[str, object]) -> str:
         "@media(max-width:700px){body{padding:.75rem}table,tbody,tr,th,td{display:block}"
         "thead{display:none}tr{margin-bottom:.5rem}th{background:#f3f4f6}}"
         "</style></head><body><main>"
-        "<header><h1>ExperimentLens Analysis Report</h1>"
+        "<header><h1>NijamIQ Analysis Report</h1>"
         f"<p class=\"status\">Analysis status: {status}</p>"
         f"<p>Experiment: {experiment_id}</p>"
         f"<p class=\"metadata\">Report version: {_escape(data.get('report_version'))}</p></header>"

@@ -178,5 +178,5 @@ def test_api_json_and_html_report_routes():
     assert html_response.status_code == 200
     assert html_response.headers["content-type"].startswith("text/html")
     assert "attachment;" not in html_response.headers["content-disposition"]
-    assert "ExperimentLens Analysis Report" in html_response.text
+    assert "NijamIQ Analysis Report" in html_response.text
     assert "Reproducibility metadata" in html_response.text

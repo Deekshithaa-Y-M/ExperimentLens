@@ -1,4 +1,4 @@
-"""Versioned FastAPI boundary for the ExperimentLens statistical service."""
+"""Versioned FastAPI boundary for the NijamIQ statistical service."""
 
 import csv
 import hmac
@@ -393,7 +393,7 @@ def _finite(value: Any, path: str = "analysis") -> None:
             _finite(child, f"{path}[{index}]")
 
 
-app = FastAPI(title="ExperimentLens API", version=__version__)
+app = FastAPI(title="NijamIQ API", version=__version__)
 runtime_config = load_runtime_config()
 store = ExperimentStore(runtime_config.db_path)
 

@@ -12,9 +12,9 @@ GitHub Pages alone cannot run Python — that's why both parts must be hosted an
 2. Go to <https://render.com>, sign in with GitHub, and click **New → Blueprint**.
 3. Select this repository — Render automatically detects `render.yaml` and `Dockerfile`.
 4. Fill in the environment variables Render asks for:
-   - `EXPERIMENTLENS_ALLOWED_HOSTS`: your Render hostname (for example `your-app.onrender.com`, no `https://`).
+   - `EXPERIMENTLENS_ALLOWED_HOSTS`: your Render hostname (for example `nijamiq-api.onrender.com`, no `https://`).
    - `EXPERIMENTLENS_CORS_ALLOWED_ORIGINS`: your GitHub Pages website URL (for example `https://your-username.github.io`, no trailing slash).
-   - `EXPERIMENTLENS_API_KEY` *(optional)*: set a secret string if you want only people with the key to run analyses.
+   - `EXPERIMENTLENS_API_KEY` *(optional)*: **leave blank for a public demo**, or set a secret string to lock `/api/v1/*` behind an API key.
 5. Click **Apply** and wait for the build to finish.
 6. Verify it works by opening `https://your-app.onrender.com/health` in your browser — you should see `{"status":"ok"}`.
 
